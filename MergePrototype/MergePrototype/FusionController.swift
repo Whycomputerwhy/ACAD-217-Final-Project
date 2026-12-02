@@ -61,6 +61,7 @@ final class FusionController {
     private var requestedHDRI: AppModel.HDRI?
     private var environmentRequest = UUID()
     private var hasEnvironment = false
+    private var appliedBackground: AppModel.ScaledBackground?
 
     func configure(content: RealityViewContent, model: AppModel) {
         guard !configured else { return }
@@ -165,7 +166,7 @@ final class FusionController {
         if model.addAppleToken != lastApple { lastApple = model.addAppleToken; addAsset("apple") }
         if model.addElephantToken != lastElephant { lastElephant = model.addElephantToken; addAsset("elephant") }
         if model.addCrateToken != lastCrate { lastCrate = model.addCrateToken; addAsset("crate") }
-        if isFullScale, requestedHDRI != model.selectedHDRI { loadHDRI(model.selectedHDRI) }
+        if appliedBackground != model.scaledBackground { configureBackground(model.scaledBackground) }
         // Do not write observable UI state on every RealityView update.
     }
 
@@ -375,11 +376,29 @@ final class FusionController {
         endInteraction()
         isFullScale = enabled
         fullScaleRoot.isEnabled = enabled
-        updateLighting()
         if enabled {
             rebuildFullScaleComposition()
-            loadHDRI(appModel?.selectedHDRI ?? .morning)
         }
+        configureBackground(appModel?.scaledBackground ?? .morning)
+    }
+
+    private func configureBackground(_ background: AppModel.ScaledBackground) {
+        appliedBackground = background
+        let usesHDRI = isFullScale && background.hdri != nil
+        fullScaleSky.isEnabled = usesHDRI
+        // Our approximate HDRI shadow patches must not overlay Apple's ground.
+        // The model leaves retain their native grounding shadows in system mode.
+        contactShadowRoot.isEnabled = usesHDRI
+        if usesHDRI, let hdri = background.hdri {
+            if requestedHDRI != hdri { loadHDRI(hdri) }
+        } else {
+            environmentRequest = UUID()
+            environmentTask?.cancel()
+            requestedHDRI = nil
+            hasEnvironment = false
+            environmentLight.components.remove(ImageBasedLightComponent.self)
+        }
+        updateLighting()
     }
 
     private func rebuildFullScaleComposition() {
@@ -463,8 +482,9 @@ final class FusionController {
     }
 
     private func updateLighting() {
-        applyLighting(to: workbench, enabled: isFullScale && hasEnvironment)
-        applyLighting(to: fullScaleComposition, enabled: isFullScale && hasEnvironment)
+        let usesHDRI = isFullScale && hasEnvironment && appliedBackground?.hdri != nil
+        applyLighting(to: workbench, enabled: usesHDRI)
+        applyLighting(to: fullScaleComposition, enabled: usesHDRI)
     }
 
     private func applyLighting(to entity: Entity, enabled: Bool) {

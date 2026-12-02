@@ -27,6 +27,23 @@ final class AppModel {
         case inspecting = "Interior preview — the final shell will have a unified lining"
     }
 
+    enum ScaledBackground: String, CaseIterable, Identifiable {
+        case system = "System Environment"
+        case morning = "Morning"
+        case night = "Night"
+        case grass = "Grass"
+
+        var id: String { rawValue }
+        var hdri: HDRI? {
+            switch self {
+            case .system: nil
+            case .morning: .morning
+            case .night: .night
+            case .grass: .grass
+            }
+        }
+    }
+
     var phase: Phase = .ready
     var isImmersive = false
     var resetToken = 0
@@ -39,7 +56,7 @@ final class AppModel {
     var addAssetToken = 0
     var assetToAdd = "apple"
     var fullScaleView = false
-    var selectedHDRI: HDRI = .morning
+    var scaledBackground: ScaledBackground = .morning
     var inspectionEnabled = false
     var fusionCount = 0
 

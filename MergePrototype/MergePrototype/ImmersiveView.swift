@@ -43,13 +43,23 @@ struct ImmersiveView: View {
         }
         .onChange(of: model.fullScaleView, initial: true) { _, enabled in
             fusion.endInteraction()
-            immersionStyle = enabled ? .full : .mixed
+            updateImmersionStyle()
             fusion.setFullScale(enabled)
+        }
+        .onChange(of: model.scaledBackground) { _, _ in
+            fusion.endInteraction()
+            updateImmersionStyle()
         }
         .onDisappear {
             fusion.stop()
             model.isImmersive = false
         }
+    }
+
+    private func updateImmersionStyle() {
+        // The system updates the camera/viewpoint as the user moves. Keep the
+        // composition world-fixed so walking around reveals different sides.
+        immersionStyle = model.fullScaleView && model.scaledBackground.hdri != nil ? .full : .mixed
     }
 
     private func attachPanels(_ attachments: RealityViewAttachments) {
@@ -86,10 +96,15 @@ private struct EditPalette: View {
         VStack(alignment: .leading, spacing: 12) {
             Text("EDIT").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
             Toggle("Full-scale view", isOn: $model.fullScaleView)
-            Picker("HDRI", selection: $model.selectedHDRI) {
-                ForEach(AppModel.HDRI.allCases) { hdri in Text(hdri.rawValue).tag(hdri) }
+            Picker("Background", selection: $model.scaledBackground) {
+                if #available(visionOS 26.0, *) {
+                    Text("System Environment").tag(AppModel.ScaledBackground.system)
+                }
+                Text("Morning HDRI").tag(AppModel.ScaledBackground.morning)
+                Text("Night HDRI").tag(AppModel.ScaledBackground.night)
+                Text("Grass HDRI").tag(AppModel.ScaledBackground.grass)
             }
-            .pickerStyle(.segmented)
+            .pickerStyle(.menu)
             HStack {
                 Button("Make White") { model.makeWhiteToken += 1 }
                 Button("Undo") { model.undoToken += 1 }
