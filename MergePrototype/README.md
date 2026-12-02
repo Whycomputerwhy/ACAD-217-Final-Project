@@ -1,12 +1,20 @@
 # MergePrototype — developer handoff
 
-Updated: 2026-12-01
+Updated: 2026-12-02
 
-visionOS tabletop composition prototype. Ten bundled USDZ assets can be arranged on a 0.5 × 0.5 m white grid. Full-scale view presents a live 12× copy 3.6 m ahead with an HDRI or a coexisting Apple environment. **Merge now generates a closed union surface, with a pure-white, double-sided material.** Return to Edit restores the original objects. Physical wall thickness and mesh export are not implemented.
+visionOS tabletop composition prototype. Ten bundled USDZ assets can be arranged on a 0.5 × 0.5 m white grid. Large presents a live 12× copy in the distance with an HDRI or a coexisting Apple environment. **Merge generates a closed union surface, with a pure-white, double-sided material.** Return to Edit restores the original objects. Physical wall thickness and mesh export are not implemented.
+
+## Latest fix: Large stays beyond the workbench
+
+Large previously used a fixed world origin at z = -3.6 while multiplying each source's local position by 12. A source placed toward the near edge, or a relocated workbench, could therefore put the giant geometry back over the editor. On entering Large, placement now centers the actual scaled bounds horizontally and positions the complete footprint beyond the current workbench/menu area with a 1 m gap. Its center remains at least 3.6 m from the entry viewpoint; wide/deep compositions move farther away as needed. Original tabletop, menu, Inside and vertical transforms are preserved.
+
+Placement captures its heading on entry and stays world-fixed. Live source transforms still synchronize at 12×; if an edit extends the giant footprint into the protected workspace area, the presentation is pushed farther along the captured heading. It is not recentered on every frame or made head-following. An empty Large view waits for the first object before positioning. The HDRI sky is parented independently so model placement never moves the panorama.
+
+Tests/LargeViewPlacementChecks.swift checks 36 offset/size/workbench-position combinations, live-edit separation, settled-position stability and unchanged vertical alignment. Run with `swiftc MergePrototype/StudioViewMode.swift Tests/LargeViewPlacementChecks.swift -o /tmp/large-placement-checks` and execute that binary. Headset appearance still needs observation.
 
 ## Latest change: Normal / Large / Inside slider
 
-The right panel now has a discrete three-position slider in place of the full-scale toggle. Normal shows the original tabletop, Large shows the existing 12× composition 3.6 m ahead, and Inside shows the merged surface at 24×. Inside is locked until Merge completes; its endpoint is dimmed with a short unlock hint. Moving toward a locked endpoint does not change the current mode. Mode changes finish any captured object drag.
+The right panel now has a discrete three-position slider in place of the full-scale toggle. Normal shows the original tabletop, Large shows a distant 12× composition, and Inside shows the merged surface at 24×. Inside is locked until Merge completes; its endpoint is dimmed with a short unlock hint. Moving toward a locked endpoint does not change the current mode. Mode changes finish any captured object drag.
 
 Merge now also prepares a separate inward-facing mesh and an InteriorSample off the UI thread. InsideGeometry scans the closed surface, distributes candidate points across its cross-section, and compares exact point-to-triangle clearances to choose an interior location. It does not assume that the bounding-box center lies inside a concave or disconnected form. The chosen point maps to the user's current tracked device position when entering Inside. WorldTrackingProvider runs alongside plane detection; denying plane sensing does not disable device tracking. If device tracking is unavailable (including unsupported simulator configurations), placement falls back to [0, 1.6, 0].
 

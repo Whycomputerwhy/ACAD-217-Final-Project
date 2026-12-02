@@ -28,6 +28,8 @@ final class FusionController {
     private var interiorEntity: Entity?
     private var interiorSample: InteriorSample?
     private var presentationMode: StudioViewMode = .normal
+    private var needsLargePlacement = false
+    private var largeForward = SIMD3<Float>(0, 0, -1)
     private let contactShadowRoot = Entity()
     private var contactShadowMaterial: UnlitMaterial?
     private var contactShadows: [ObjectIdentifier: ModelEntity] = [:]
@@ -103,12 +105,13 @@ final class FusionController {
         insideSky.model = ModelComponent(mesh: .generateSphere(radius: 60), materials: [insideBackground])
         workbench.addChild(paletteRoot)
         fullScaleRoot.addChild(fullScaleComposition)
-        fullScaleRoot.addChild(fullScaleSky)
+        root.addChild(fullScaleSky)
         fullScaleRoot.addChild(contactShadowRoot)
         fullScaleRoot.position = [0, 0, -3.6]
         fullScaleComposition.position.y = -workSurfaceHeight * fullScaleFactor
         fullScaleRoot.isEnabled = false
         fullScaleSky.name = "HDRISky"
+        fullScaleSky.isEnabled = false
         fullScaleSky.components.set(GroundingShadowComponent(castsShadow: false, receivesShadow: false))
         fullScaleSky.components.set(ModelSortGroupComponent(group: .planarUIAlwaysBehind, order: -100))
         makeWorkbench()
@@ -510,6 +513,7 @@ final class FusionController {
         endInteraction()
         presentationMode = mode
         isFullScale = mode == .large
+        needsLargePlacement = isFullScale
         fullScaleRoot.isEnabled = isFullScale
         insideRoot.isEnabled = mode == .inside
         insideLightingRoot.isEnabled = mode == .inside
@@ -545,6 +549,24 @@ final class FusionController {
             light.components.set(PointLightComponent(color: .white, intensity: intensity * strength, attenuationRadius: 100))
             insideLightingRoot.addChild(light)
         }
+    }
+
+    private func positionLargeView() {
+        let device = worldProvider.state == .running ? worldProvider.queryDeviceAnchor(atTimestamp: CACurrentMediaTime()) : nil
+        let pose = device?.isTracked == true ? device?.originFromAnchorTransform : nil
+        let eye = pose.map { SIMD3<Float>($0.columns.3.x, $0.columns.3.y, $0.columns.3.z) } ?? [0, 1.6, 0]
+        let heading = pose.map { -SIMD3<Float>($0.columns.2.x, 0, $0.columns.2.z) } ?? [0, 0, -1]
+        let desk = workbench.position(relativeTo: root)
+        largeForward = LargeViewPlacement.forward(eye: eye, workbench: desk, fallback: heading)
+        let bounds = fullScaleComposition.visualBounds(relativeTo: fullScaleRoot)
+        fullScaleRoot.position = LargeViewPlacement.translation(min: bounds.min, max: bounds.max, eye: eye, workbench: desk, forward: largeForward)
+        needsLargePlacement = false
+    }
+
+    private func keepLargeViewClearOfWorkbench() {
+        guard isFullScale, !fullScaleClones.isEmpty else { return }
+        let bounds = fullScaleComposition.visualBounds(relativeTo: root)
+        fullScaleRoot.position += LargeViewPlacement.clearanceOffset(min: bounds.min, max: bounds.max, workbench: workbench.position(relativeTo: root), forward: largeForward)
     }
 
     private func configureBackground(_ background: AppModel.ScaledBackground) {
@@ -588,12 +610,19 @@ final class FusionController {
                 updateContactShadow(for: source, clone: clone)
             }
         }
+        if !fullScaleClones.isEmpty {
+            if needsLargePlacement { positionLargeView() }
+            keepLargeViewClearOfWorkbench()
+        } else {
+            needsLargePlacement = true
+        }
         updateLighting()
     }
 
     private func syncFullScaleTransform(for source: Entity) {
         guard isFullScale, let clone = fullScaleClones[ObjectIdentifier(source)] else { return }
         applyFullScaleTransform(from: source, to: clone)
+        keepLargeViewClearOfWorkbench()
         updateContactShadow(for: source, clone: clone)
     }
 
