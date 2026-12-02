@@ -45,6 +45,13 @@ struct InteractionSessionChecks {
         precondition(state.active!.id == captured)
         state.end()
         precondition(!state.accepts(captured), "Cancelled/released drops cannot act on a later gesture")
+        precondition(ObjectCatalogGroup.objects.swiped(horizontal: -80, vertical: 8) == .shapes)
+        precondition(ObjectCatalogGroup.shapes.swiped(horizontal: 80, vertical: -8) == .objects)
+        precondition(ObjectCatalogGroup.objects.swiped(horizontal: -20, vertical: 0) == .objects)
+        precondition(ObjectCatalogGroup.objects.swiped(horizontal: -40, vertical: 80) == .objects)
+        precondition(Set(ObjectCatalogGroup.allAssets).count == ObjectCatalogGroup.allAssets.count)
+        precondition(ObjectCatalogGroup.shapes.assets.contains("shape_pyramid"))
+        precondition(ObjectCatalogGroup.catalogRows == 5)
         print("PASS: 10,000 updates / one spawn; target ownership; release; cancellation; late-load rejection; pickup offset")
         print("PASS: Delete bounds; no catalog/tabletop overlap; captured source ownership; catalog-row placement")
     }

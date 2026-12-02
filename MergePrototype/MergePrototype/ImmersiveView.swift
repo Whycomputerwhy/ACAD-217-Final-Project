@@ -16,9 +16,7 @@ struct ImmersiveView: View {
             attachPanels(attachments)
         } attachments: {
             Attachment(id: "objectHeader") {
-                Text("OBJECTS").font(.caption.weight(.semibold))
-                    .padding(12).frame(width: 236).glassBackgroundEffect()
-                    .allowsHitTesting(false)
+                CatalogPager(model: model)
             }
             ForEach(FusionController.availableAssets, id: \.self) { asset in
                 Attachment(id: asset) {
@@ -69,9 +67,39 @@ struct ImmersiveView: View {
         fusion.attachHeader(attachments.entity(for: "objectHeader"))
         fusion.attachEditPalette(attachments.entity(for: "editPalette"))
         fusion.attachDeleteZone(attachments.entity(for: "objectDeleteZone"))
-        for (index, asset) in FusionController.availableAssets.enumerated() {
-            fusion.attachCatalogCard(attachments.entity(for: asset), asset: asset, index: index)
+        for group in ObjectCatalogGroup.allCases {
+            for (index, asset) in group.assets.enumerated() {
+                fusion.attachCatalogCard(attachments.entity(for: asset), asset: asset, index: index, group: group)
+            }
         }
+    }
+}
+
+private struct CatalogPager: View {
+    @Bindable var model: AppModel
+
+    var body: some View {
+        VStack(spacing: 4) {
+            HStack {
+                Button { model.catalogGroup = .objects } label: { Image(systemName: "chevron.left").frame(width: 32, height: 28) }
+                    .disabled(model.catalogGroup == .objects)
+                Text(model.catalogGroup.title).font(.system(size: 16, weight: .semibold)).frame(maxWidth: .infinity)
+                Button { model.catalogGroup = .shapes } label: { Image(systemName: "chevron.right").frame(width: 32, height: 28) }
+                    .disabled(model.catalogGroup == .shapes)
+            }
+            .buttonStyle(.plain)
+            HStack(spacing: 6) {
+                ForEach(ObjectCatalogGroup.allCases) { group in
+                    Circle().fill(model.catalogGroup == group ? Color.white : Color.white.opacity(0.25)).frame(width: 5, height: 5)
+                }
+                Text("Swipe to switch").font(.system(size: 10)).foregroundStyle(.secondary)
+            }
+        }
+        .padding(.horizontal, 10).frame(width: 236, height: 72).glassBackgroundEffect()
+        .contentShape(Rectangle())
+        .gesture(DragGesture(minimumDistance: 20).handActivationBehavior(.pinch).onEnded { value in
+            model.catalogGroup = model.catalogGroup.swiped(horizontal: value.translation.width, vertical: value.translation.height)
+        })
     }
 }
 
@@ -104,7 +132,7 @@ private struct CatalogCard: View {
                 Color.clear
             }
             .frame(width: 92, height: 66)
-            Text(asset.capitalized).font(.system(size: 12)).lineLimit(1)
+            Text(ObjectCatalogGroup.title(for: asset)).font(.system(size: 12)).lineLimit(1)
         }
         .frame(width: 108, height: 96)
         .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))

@@ -57,6 +57,7 @@ final class AppModel {
     var mergeState: MergeState = .editing
     var objectCount = 0
     var isDeleteTargeted = false
+    var catalogGroup: ObjectCatalogGroup = .objects
     var mergeToken = 0
     var returnToEditToken = 0
     var mergeError: String?

@@ -63,7 +63,7 @@ struct MeshBooleanChecks {
         let folder = URL(fileURLWithPath: ProcessInfo.processInfo.environment["MERGE_ASSET_DIRECTORY"]!)
         let space = Entity()
         var mixed: [[BooleanPart]] = []
-        let assets = ["apple", "elephant", "crate", "chair", "table", "clock", "candlestick", "ukulele", "eraser", "pen"]
+        let assets = ObjectCatalogGroup.allAssets
         for asset in assets {
             let source = try await Entity(contentsOf: folder.appendingPathComponent(asset + ".usdz"))
             let bounds = source.visualBounds(relativeTo: source)
@@ -102,8 +102,8 @@ struct MeshBooleanChecks {
             wrapper.removeFromParent()
         }
         let all = try await Task.detached { [mixed] in try MeshBoolean.union(mixed) }.value
-        check("all ten different assets together", all.isWatertight && !all.isEmpty)
-        checkSurface(all, label: "mixed ten assets")
+        check("all catalog assets together", all.isWatertight && !all.isEmpty)
+        checkSurface(all, label: "mixed catalog assets")
         let mixedInterior = try await Task.detached { try InsideGeometry.sample(all) }.value
         check("mixed model interior", contains(mixedInterior.point, in: all))
         let cancelled = Task.detached { [mixed] in try MeshBoolean.union(mixed) }

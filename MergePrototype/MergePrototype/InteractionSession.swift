@@ -1,5 +1,38 @@
 import Foundation
 
+enum ObjectCatalogGroup: Int, CaseIterable, Identifiable {
+    case objects, shapes
+    var id: Int { rawValue }
+    var title: String { self == .objects ? "Objects" : "Basic shapes" }
+    var assets: [String] {
+        switch self {
+        case .objects: ["apple", "elephant", "crate", "chair", "table", "clock", "candlestick", "ukulele", "eraser", "pen"]
+        case .shapes: ["shape_box", "shape_sphere", "shape_cylinder", "shape_cone", "shape_pyramid", "shape_prism", "shape_capsule", "shape_torus", "shape_cuboid", "shape_tetrahedron"]
+        }
+    }
+    static var allAssets: [String] { allCases.flatMap(\.assets) }
+    static var catalogRows: Int { (allCases.map { $0.assets.count }.max()! + 1) / 2 }
+    func swiped(horizontal: Double, vertical: Double) -> Self {
+        guard abs(horizontal) >= 30, abs(horizontal) > abs(vertical) * 1.3 else { return self }
+        return horizontal < 0 ? .shapes : .objects
+    }
+    static func title(for asset: String) -> String {
+        switch asset {
+        case "shape_box": "Cube"
+        case "shape_sphere": "Sphere"
+        case "shape_cylinder": "Cylinder"
+        case "shape_cone": "Cone"
+        case "shape_pyramid": "Pyramid"
+        case "shape_prism": "Triangular prism"
+        case "shape_capsule": "Capsule"
+        case "shape_torus": "Torus"
+        case "shape_cuboid": "Cuboid"
+        case "shape_tetrahedron": "Tetrahedron"
+        default: asset.capitalized
+        }
+    }
+}
+
 /// A recognized system drag owns one target until release or cancellation.
 /// Loading completion cannot start a new interaction or unlock the current one.
 struct InteractionSession {

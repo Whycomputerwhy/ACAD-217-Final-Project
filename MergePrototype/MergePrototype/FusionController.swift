@@ -10,7 +10,7 @@ struct StudioInputTarget: Component {}
 
 @MainActor
 final class FusionController {
-    static let availableAssets = ["apple", "elephant", "crate", "chair", "table", "clock", "candlestick", "ukulele", "eraser", "pen"]
+    static let availableAssets = ObjectCatalogGroup.allAssets
     private let workSurfaceHeight: Float = 0.001
     private let snapReleaseHeight: Float = 0.05
     private let fullScaleFactor = StudioViewMode.large.scaleFactor
@@ -53,11 +53,12 @@ final class FusionController {
     private var objectStart = SIMD3<Float>.zero
     private var usesHandPose = false
     private var sceneRevision = UUID()
-    private var attachedCards: Set<String> = []
+    private var catalogCards: [String: Entity] = [:]
+    private var appliedCatalogGroup: ObjectCatalogGroup?
     private var headerAttached = false
     private var editAttached = false
     private var deleteZoneAttached = false
-    private var deleteZone: ObjectDeleteZone { ObjectDeleteZone(catalogRows: (Self.availableAssets.count + 1) / 2) }
+    private var deleteZone: ObjectDeleteZone { ObjectDeleteZone(catalogRows: ObjectCatalogGroup.catalogRows) }
     private var placementLocked = false
     private var configured = false
     private var isFullScale = false
@@ -152,14 +153,15 @@ final class FusionController {
         paletteRoot.addChild(attachment)
     }
 
-    func attachCatalogCard(_ attachment: Entity?, asset: String, index: Int) {
-        guard let attachment, !attachedCards.contains(asset) else { return }
+    func attachCatalogCard(_ attachment: Entity?, asset: String, index: Int, group: ObjectCatalogGroup) {
+        guard let attachment, catalogCards[asset] == nil else { return }
         attachment.scale = SIMD3(repeating: 0.65)
         let card = ModelEntity(
             mesh: .generateBox(size: [0.074, 0.068, 0.003], cornerRadius: 0.006),
             materials: [UnlitMaterial(color: .init(white: 0.10, alpha: 1))]
         )
         card.name = "Catalog-\(asset)"
+        card.isEnabled = group == appModel?.catalogGroup
         card.position = [-0.40 + Float(index % 2) * 0.08, deleteZone.catalogTopY - Float(index / 2) * ObjectDeleteZone.rowSpacing, 0.06]
         card.addChild(attachment)
         attachment.position.z = 0.003
@@ -172,7 +174,7 @@ final class FusionController {
             card.components.set(input)
         }
         paletteRoot.addChild(card)
-        attachedCards.insert(asset)
+        catalogCards[asset] = card
     }
 
     func attachDeleteZone(_ attachment: Entity?) {
@@ -186,6 +188,13 @@ final class FusionController {
 
     func consumeCommands(model: AppModel) {
         guard configured else { return }
+        if appliedCatalogGroup != model.catalogGroup {
+            endInteraction()
+            appliedCatalogGroup = model.catalogGroup
+            for group in ObjectCatalogGroup.allCases {
+                for asset in group.assets { catalogCards[asset]?.isEnabled = group == model.catalogGroup }
+            }
+        }
         if model.returnToEditToken != lastReturnToEdit {
             lastReturnToEdit = model.returnToEditToken
             returnToEditing()

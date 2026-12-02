@@ -33,6 +33,16 @@
 		100000000000000000000026 /* VolumeUnion.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000026 /* VolumeUnion.swift */; };
 		100000000000000000000027 /* StudioViewMode.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000027 /* StudioViewMode.swift */; };
 		100000000000000000000028 /* InsideGeometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000028 /* InsideGeometry.swift */; };
+		100000000000000000000040 /* shape_box.usdz in Resources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000040; };
+		100000000000000000000041 /* shape_sphere.usdz in Resources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000041; };
+		100000000000000000000042 /* shape_cylinder.usdz in Resources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000042; };
+		100000000000000000000043 /* shape_cone.usdz in Resources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000043; };
+		100000000000000000000044 /* shape_pyramid.usdz in Resources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000044; };
+		100000000000000000000045 /* shape_prism.usdz in Resources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000045; };
+		100000000000000000000046 /* shape_capsule.usdz in Resources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000046; };
+		100000000000000000000047 /* shape_torus.usdz in Resources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000047; };
+		100000000000000000000048 /* shape_cuboid.usdz in Resources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000048; };
+		100000000000000000000049 /* shape_tetrahedron.usdz in Resources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000049; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -62,6 +72,16 @@
 		200000000000000000000026 /* VolumeUnion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VolumeUnion.swift; sourceTree = "<group>"; };
 		200000000000000000000027 /* StudioViewMode.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StudioViewMode.swift; sourceTree = "<group>"; };
 		200000000000000000000028 /* InsideGeometry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InsideGeometry.swift; sourceTree = "<group>"; };
+		200000000000000000000040 /* shape_box.usdz */ = {isa = PBXFileReference; lastKnownFileType = file; path = Resources/shape_box.usdz; sourceTree = "<group>"; };
+		200000000000000000000041 /* shape_sphere.usdz */ = {isa = PBXFileReference; lastKnownFileType = file; path = Resources/shape_sphere.usdz; sourceTree = "<group>"; };
+		200000000000000000000042 /* shape_cylinder.usdz */ = {isa = PBXFileReference; lastKnownFileType = file; path = Resources/shape_cylinder.usdz; sourceTree = "<group>"; };
+		200000000000000000000043 /* shape_cone.usdz */ = {isa = PBXFileReference; lastKnownFileType = file; path = Resources/shape_cone.usdz; sourceTree = "<group>"; };
+		200000000000000000000044 /* shape_pyramid.usdz */ = {isa = PBXFileReference; lastKnownFileType = file; path = Resources/shape_pyramid.usdz; sourceTree = "<group>"; };
+		200000000000000000000045 /* shape_prism.usdz */ = {isa = PBXFileReference; lastKnownFileType = file; path = Resources/shape_prism.usdz; sourceTree = "<group>"; };
+		200000000000000000000046 /* shape_capsule.usdz */ = {isa = PBXFileReference; lastKnownFileType = file; path = Resources/shape_capsule.usdz; sourceTree = "<group>"; };
+		200000000000000000000047 /* shape_torus.usdz */ = {isa = PBXFileReference; lastKnownFileType = file; path = Resources/shape_torus.usdz; sourceTree = "<group>"; };
+		200000000000000000000048 /* shape_cuboid.usdz */ = {isa = PBXFileReference; lastKnownFileType = file; path = Resources/shape_cuboid.usdz; sourceTree = "<group>"; };
+		200000000000000000000049 /* shape_tetrahedron.usdz */ = {isa = PBXFileReference; lastKnownFileType = file; path = Resources/shape_tetrahedron.usdz; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -112,6 +132,16 @@
 				200000000000000000000019 /* Resources/MorningSky.skybox */,
 				200000000000000000000020 /* Resources/NightSky.skybox */,
 				200000000000000000000021 /* Resources/NoonGrass.skybox */,
+				200000000000000000000040 /* shape_box.usdz */,
+				200000000000000000000041 /* shape_sphere.usdz */,
+				200000000000000000000042 /* shape_cylinder.usdz */,
+				200000000000000000000043 /* shape_cone.usdz */,
+				200000000000000000000044 /* shape_pyramid.usdz */,
+				200000000000000000000045 /* shape_prism.usdz */,
+				200000000000000000000046 /* shape_capsule.usdz */,
+				200000000000000000000047 /* shape_torus.usdz */,
+				200000000000000000000048 /* shape_cuboid.usdz */,
+				200000000000000000000049 /* shape_tetrahedron.usdz */,
 				200000000000000000000006 /* Info.plist */,
 			);
 			path = MergePrototype;
@@ -202,6 +232,16 @@
 				100000000000000000000015 /* Resources/ukulele.usdz in Resources */,
 				100000000000000000000016 /* Resources/eraser.usdz in Resources */,
 				100000000000000000000017 /* Resources/pen.usdz in Resources */,
+				100000000000000000000040 /* shape_box.usdz in Resources */,
+				100000000000000000000041 /* shape_sphere.usdz in Resources */,
+				100000000000000000000042 /* shape_cylinder.usdz in Resources */,
+				100000000000000000000043 /* shape_cone.usdz in Resources */,
+				100000000000000000000044 /* shape_pyramid.usdz in Resources */,
+				100000000000000000000045 /* shape_prism.usdz in Resources */,
+				100000000000000000000046 /* shape_capsule.usdz in Resources */,
+				100000000000000000000047 /* shape_torus.usdz in Resources */,
+				100000000000000000000048 /* shape_cuboid.usdz in Resources */,
+				100000000000000000000049 /* shape_tetrahedron.usdz in Resources */,
 				100000000000000000000018 /* Resources/MorningSky.skybox in Resources */,
 				100000000000000000000019 /* Resources/NightSky.skybox in Resources */,
 				100000000000000000000020 /* Resources/NoonGrass.skybox in Resources */,
