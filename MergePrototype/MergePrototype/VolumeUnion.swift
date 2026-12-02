@@ -4,14 +4,21 @@ import Foundation
 /// Robust fallback for scanned assets with self-intersections or troublesome coplanar faces.
 /// Samples the union's interior, then extracts one shared boundary. No connecting geometry.
 enum VolumeUnion {
+    private static let gridResolution = 128.0
+    private static let minimumStep = 0.0008
+    private static let isoLevel: Float = 0.47
+    private static let intersectionMargin = 0.002
+    private static let normalSmoothingPasses = 8
+    private static let creaseAgreement = 0.25
     private struct Crossing { let x: Double; let delta: Int }
-    private struct Sample { let position: Vector; let normal: Vector }
+    private struct Sample { let position: Vector; let id: UInt32 }
+    private struct EdgeUse { var count = 0; var winding = 0 }
 
     static func generate(_ solids: [Euclid.Mesh]) throws -> Euclid.Mesh {
         let bounds = solids.reduce(Bounds.empty) { $0.union($1.bounds) }
         let size = bounds.size
         // Bound memory and retain roughly millimeter-scale detail on the tabletop.
-        let step = max(max(size.x, max(size.y, size.z)) / 176, 0.0008)
+        let step = max(max(size.x, max(size.y, size.z)) / gridResolution, minimumStep)
         let origin = bounds.min - Vector(3.173, 3.371, 3.619) * step
         let nx = Int(ceil(size.x / step)) + 8
         let ny = Int(ceil(size.y / step)) + 8
@@ -53,17 +60,24 @@ enum VolumeUnion {
             for y in 0..<ny {
                 let crossings = rows[y + ny * z].sorted { $0.x < $1.x }
                 var winding = 0
-                var previous = 0.0
+                var entry = 0.0
                 for crossing in crossings {
-                    if winding != 0 {
-                        let start = max(0, Int(ceil(previous)))
-                        let end = min(nx - 1, Int(floor(crossing.x)))
+                    let previous = winding
+                    winding += crossing.delta
+                    if previous == 0, winding != 0 { entry = crossing.x }
+                    if previous != 0, winding == 0 {
+                        let start = max(0, Int(ceil(entry - 0.5)))
+                        let end = min(nx - 1, Int(floor(crossing.x + 0.5)))
                         if start <= end {
-                            for x in start...end { field[x + y * nx + z * plane] = 1 }
+                            for x in start...end {
+                                // Sub-voxel coverage preserves the actual crossing
+                                // location instead of rounding every row to blocks.
+                                let coverage = Float(min(1, max(0, min(Double(x) - entry, crossing.x - Double(x)) + 0.5)))
+                                let i = x + y * nx + z * plane
+                                field[i] = max(field[i], coverage)
+                            }
                         }
                     }
-                    winding += crossing.delta
-                    previous = crossing.x
                 }
             }
         }
@@ -84,31 +98,39 @@ enum VolumeUnion {
             swap(&field, &buffer)
         }
         buffer.removeAll()
-        let iso: Float = 0.47 // Avoid samples exactly on the extraction threshold.
+        let iso = isoLevel
         let offsets = [0, 1, nx + 1, nx, plane, plane + 1, plane + nx + 1, plane + nx]
-        let cubeEdges = [(0, 1), (1, 2), (2, 3), (3, 0), (4, 5), (5, 6), (6, 7), (7, 4), (0, 4), (1, 5), (2, 6), (3, 7)]
-        var cells: [Int: Sample] = [:]
+        // Six tetrahedra share the same body diagonal in every grid cell.
+        // This resolves ambiguous saddle cells without folded surface-net quads.
+        let tetrahedra = [[0, 5, 1, 6], [0, 1, 2, 6], [0, 2, 3, 6], [0, 3, 7, 6], [0, 7, 4, 6], [0, 4, 5, 6]]
         var edges: [UInt64: Sample] = [:]
+        var edgeUses: [UInt64: EdgeUse] = [:]
         var polygons: [Polygon] = []
         func coordinate(_ i: Int) -> Vector { Vector(Double(i % nx), Double((i / nx) % ny), Double(i / plane)) }
-        func gradient(_ i: Int) -> Vector {
-            Vector(Double(field[i - 1] - field[i + 1]), Double(field[i - nx] - field[i + nx]), Double(field[i - plane] - field[i + plane]))
-        }
         func intersection(_ a: Int, _ b: Int) -> Sample {
             let lo = min(a, b), hi = max(a, b)
             let key = UInt64(lo) << 32 | UInt64(hi)
             if let value = edges[key] { return value }
-            let t = Double((iso - field[lo]) / (field[hi] - field[lo]))
+            let fraction = Double((iso - field[lo]) / (field[hi] - field[lo]))
+            // Keep distinct intersections safely apart after Float32 upload.
+            let t = min(1 - intersectionMargin, max(intersectionMargin, fraction))
             let p = coordinate(lo), q = coordinate(hi)
-            let normal = gradient(lo) * (1 - t) + gradient(hi) * t
-            let sample = Sample(position: origin + (p + (q - p) * t) * step, normal: normal.normalized())
+            let sample = Sample(position: origin + (p + (q - p) * t) * step, id: UInt32(edges.count))
             edges[key] = sample
             return sample
         }
         func triangle(_ a: Sample, _ b: Sample, _ c: Sample, outward: Vector) {
             let reversed = (b.position - a.position).cross(c.position - a.position).dot(outward) < 0
             let points = reversed ? [a, c, b] : [a, b, c]
-            if let face = Polygon(points.map { Vertex($0.position, $0.normal) }) { polygons.append(face) }
+            if let face = Polygon(points.map(\.position)) {
+                polygons.append(face)
+                for i in 0..<3 {
+                    let a = points[i].id, b = points[(i + 1) % 3].id
+                    let key = UInt64(min(a, b)) << 32 | UInt64(max(a, b))
+                    edgeUses[key, default: EdgeUse()].count += 1
+                    edgeUses[key, default: EdgeUse()].winding += a < b ? 1 : -1
+                }
+            }
         }
         for z in 1..<(nz - 2) {
             try Task.checkCancellation()
@@ -119,38 +141,101 @@ enum VolumeUnion {
                     if offsets.dropFirst().allSatisfy({ (field[base + $0] > iso) == state }) { continue }
                     let nodes = offsets.map { base + $0 }
                     let values = nodes.map { field[$0] > iso }
-                    let points = cubeEdges.compactMap { a, b in
-                        values[a] != values[b] ? intersection(nodes[a], nodes[b]) : nil
+                    for tetrahedron in tetrahedra {
+                        let inside = tetrahedron.filter { values[$0] }.map { nodes[$0] }
+                        let outside = tetrahedron.filter { !values[$0] }.map { nodes[$0] }
+                        if inside.isEmpty || outside.isEmpty { continue }
+                        let inner = inside.reduce(Vector.zero) { $0 + coordinate($1) } / Double(inside.count)
+                        let outer = outside.reduce(Vector.zero) { $0 + coordinate($1) } / Double(outside.count)
+                        let outward = outer - inner
+                        if inside.count == 1 {
+                            let points = outside.map { intersection(inside[0], $0) }
+                            triangle(points[0], points[1], points[2], outward: outward)
+                        } else if outside.count == 1 {
+                            let points = inside.map { intersection(outside[0], $0) }
+                            triangle(points[0], points[1], points[2], outward: outward)
+                        } else {
+                            let a = intersection(inside[0], outside[0]), b = intersection(inside[0], outside[1])
+                            let c = intersection(inside[1], outside[0]), d = intersection(inside[1], outside[1])
+                            if (a.position - d.position).lengthSquared < (b.position - c.position).lengthSquared {
+                                triangle(a, b, d, outward: outward)
+                                triangle(a, d, c, outward: outward)
+                            } else {
+                                triangle(a, b, c, outward: outward)
+                                triangle(b, d, c, outward: outward)
+                            }
+                        }
                     }
-                    let position = points.reduce(Vector.zero) { $0 + $1.position } / Double(points.count)
-                    let normal = points.reduce(Vector.zero) { $0 + $1.normal }.normalized()
-                    cells[base] = Sample(position: position, normal: normal)
                 }
             }
         }
         edges.removeAll()
-        // Surface nets: one vertex per boundary cell, joined around each crossed edge.
-        // Shared vertices keep the result closed and use far fewer triangles than tetrahedra.
-        let directions = [
-            (1, [0, -nx, -nx - plane, -plane], Vector(1, 0, 0)),
-            (nx, [0, -plane, -plane - 1, -1], Vector(0, 1, 0)),
-            (plane, [0, -1, -1 - nx, -nx], Vector(0, 0, 1))
-        ]
-        for (index, base) in cells.keys.sorted().enumerated() {
-            if index.isMultiple(of: 1024) { try Task.checkCancellation() }
-            let state = field[base] > iso
-            for (stride, neighbors, axis) in directions {
-                if (field[base + stride] > iso) == state { continue }
-                let points = neighbors.compactMap { cells[base + $0] }
-                guard points.count == 4 else { throw MeshBoolean.Failure.invalidResult }
-                let outward = state ? axis : -axis
-                triangle(points[0], points[1], points[2], outward: outward)
-                triangle(points[0], points[2], points[3], outward: outward)
-            }
-        }
         try Task.checkCancellation()
-        let result = Euclid.Mesh(polygons)
+        // Watertightness alone accepts edges used four times; require a closed,
+        // consistently oriented two-manifold before displaying the surface.
+        guard edgeUses.values.allSatisfy({ $0.count == 2 && $0.winding == 0 }) else { throw MeshBoolean.Failure.invalidResult }
+        edgeUses.removeAll()
+        let result = Euclid.Mesh(try shadingNormals(polygons))
         guard !result.isEmpty, result.isWatertight else { throw MeshBoolean.Failure.invalidResult }
         return result
     }
+
+    /// Derive lighting normals from the triangles actually rendered, not the
+    /// coarse occupancy gradient (which can point through a nearby thin sheet).
+    private static func shadingNormals(_ polygons: [Polygon]) throws -> [Polygon] {
+        var vertexIDs: [Vector: Int] = [:]
+        var sums: [Vector] = []
+        var triangles: [SIMD3<Int32>] = []
+        var weights: [Double] = []
+        triangles.reserveCapacity(polygons.count)
+        weights.reserveCapacity(polygons.count)
+        func id(_ point: Vector) -> Int {
+            if let id = vertexIDs[point] { return id }
+            let id = sums.count
+            vertexIDs[point] = id
+            sums.append(.zero)
+            return id
+        }
+        for (index, face) in polygons.enumerated() {
+            if index.isMultiple(of: 1024) { try Task.checkCancellation() }
+            let p = face.vertices
+            let a = id(p[0].position), b = id(p[1].position), c = id(p[2].position)
+            let weighted = (p[1].position - p[0].position).cross(p[2].position - p[0].position)
+            sums[a] += weighted
+            sums[b] += weighted
+            sums[c] += weighted
+            triangles.append([Int32(a), Int32(b), Int32(c)])
+            weights.append(weighted.length)
+        }
+        vertexIDs.removeAll()
+        var normals = sums.map { $0.normalized() }
+        sums.removeAll()
+        // Smooth only lighting normals over indexed adjacency. This removes
+        // voxel lighting bands without moving or shrinking the actual surface.
+        for _ in 0..<normalSmoothingPasses {
+            var next = [Vector](repeating: .zero, count: normals.count)
+            for (index, triangle) in triangles.enumerated() {
+                if index.isMultiple(of: 1024) { try Task.checkCancellation() }
+                let a = Int(triangle.x), b = Int(triangle.y), c = Int(triangle.z)
+                let mean = (normals[a] + normals[b] + normals[c]) * weights[index]
+                next[a] += mean
+                next[b] += mean
+                next[c] += mean
+            }
+            for i in normals.indices { normals[i] = (normals[i] + next[i].normalized()).normalized() }
+        }
+        return try polygons.enumerated().map { index, face in
+            if index.isMultiple(of: 1024) { try Task.checkCancellation() }
+            let ids = triangles[index]
+            let vertices = face.vertices.enumerated().map { corner, vertex in
+                let smooth = normals[Int(ids[corner])]
+                // Preserve a crease when the smoothed normal would face away.
+                let normal = smooth.dot(face.plane.normal) > creaseAgreement ? smooth : face.plane.normal
+                return Vertex(vertex.position, normal)
+            }
+            guard let result = Polygon(vertices) else { throw MeshBoolean.Failure.invalidResult }
+            return result
+        }
+    }
+
 }

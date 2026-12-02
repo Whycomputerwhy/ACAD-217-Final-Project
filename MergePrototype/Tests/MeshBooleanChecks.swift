@@ -5,6 +5,8 @@ import simd
 
 @main
 struct MeshBooleanChecks {
+    private struct Edge: Hashable { let lo, hi: Int }
+    private struct Face: Hashable { let a, b, c: Int }
     static func check(_ name: String, _ condition: @autoclosure () -> Bool) {
         precondition(condition(), name)
         FileHandle.standardOutput.write(Data(("PASS \(name)\n").utf8))
@@ -50,12 +52,13 @@ struct MeshBooleanChecks {
         check("winding repair", abs(reversed.signedVolume - 1.5) < 1e-6)
         let rebuilt = try VolumeUnion.generate([cube, shifted])
         check("reconstruction closed", rebuilt.isWatertight)
+        checkSurface(rebuilt, label: "reconstruction")
         check("reconstruction volume", abs(rebuilt.signedVolume - 1.5) / 1.5 < 0.02)
         check("reconstruction internal faces removed", abs(rebuilt.surfaceArea - 8) / 8 < 0.03)
         let separate = try VolumeUnion.generate([cube, cube.translated(by: Vector(2, 0, 0))])
-        check("separate forms stay separate", separate.submeshes.count == 2)
+        check("separate forms stay separate", componentCount(separate) == 2)
         let contained = try VolumeUnion.generate([cube, cube.scaled(by: 0.5)])
-        check("contained surfaces removed", contained.submeshes.count == 1 && abs(contained.signedVolume - 1) < 0.02)
+        check("contained surfaces removed", componentCount(contained) == 1 && abs(contained.signedVolume - 1) < 0.02)
 
         let folder = URL(fileURLWithPath: ProcessInfo.processInfo.environment["MERGE_ASSET_DIRECTORY"]!)
         let space = Entity()
@@ -80,7 +83,12 @@ struct MeshBooleanChecks {
             let started = ContinuousClock.now
             let mesh = try await Task.detached { try MeshBoolean.union([first, second]) }.value
             check("\(asset) overlapping pair closed", mesh.isWatertight && !mesh.isEmpty)
+            checkSurface(mesh, label: asset)
             let rendered = try await RealityMeshBridge.entity(from: mesh)
+            if asset == "apple" || asset == "chair" {
+                let uploaded = await Euclid.Mesh(rendered.model!.mesh)
+                checkSurface(uploaded, label: asset + " RealityKit upload")
+            }
             let white = rendered.model!.materials[0] as! PhysicallyBasedMaterial
             check("\(asset) double-sided white render", white.faceCulling == .none && rendered.model!.materials.count == 1)
             check("\(asset) original untouched", source.transform == originalTransform)
@@ -95,6 +103,7 @@ struct MeshBooleanChecks {
         }
         let all = try await Task.detached { [mixed] in try MeshBoolean.union(mixed) }.value
         check("all ten different assets together", all.isWatertight && !all.isEmpty)
+        checkSurface(all, label: "mixed ten assets")
         let mixedInterior = try await Task.detached { try InsideGeometry.sample(all) }.value
         check("mixed model interior", contains(mixedInterior.point, in: all))
         let cancelled = Task.detached { [mixed] in try MeshBoolean.union(mixed) }
@@ -104,6 +113,68 @@ struct MeshBooleanChecks {
             preconditionFailure("Cancelled work must not produce a result")
         } catch is CancellationError { check("cancellation", true) }
         check("ALL BOOLEAN CHECKS", true)
+    }
+
+    /// The previous surface-net output was watertight but still contained flipped
+    /// triangles and edges used four times. Audit actual rendered triangles too.
+    static func checkSurface(_ mesh: Euclid.Mesh, label: String) {
+        var vertexIDs: [Vector: Int] = [:]
+        var edges: [Edge: (count: Int, winding: Int)] = [:]
+        var faces: Set<Face> = []
+        var badNormals = 0
+        var duplicateFaces = 0
+        for face in mesh.triangulate().polygons {
+            let indices = face.vertices.map { vertex -> Int in
+                let n = vertex.normal
+                if !n.x.isFinite || !n.y.isFinite || !n.z.isFinite || abs(n.length - 1) > 1e-4 || n.dot(face.plane.normal) <= 0 {
+                    badNormals += 1
+                }
+                if let id = vertexIDs[vertex.position] { return id }
+                let id = vertexIDs.count
+                vertexIDs[vertex.position] = id
+                return id
+            }
+            let sorted = indices.sorted()
+            if !faces.insert(Face(a: sorted[0], b: sorted[1], c: sorted[2])).inserted { duplicateFaces += 1 }
+            for i in 0..<3 {
+                let a = indices[i], b = indices[(i + 1) % 3]
+                let edge = Edge(lo: min(a, b), hi: max(a, b))
+                let previous = edges[edge] ?? (0, 0)
+                edges[edge] = (previous.count + 1, previous.winding + (a < b ? 1 : -1))
+            }
+        }
+        check("\(label) oriented two-manifold", edges.values.allSatisfy { $0.count == 2 && $0.winding == 0 })
+        check("\(label) outward finite normals", badNormals == 0)
+        check("\(label) no duplicate triangles", duplicateFaces == 0)
+    }
+
+    /// Indexed union-find avoids quadratic coplanar grouping on dense surfaces.
+    static func componentCount(_ mesh: Euclid.Mesh) -> Int {
+        var ids: [Vector: Int] = [:]
+        var parents: [Int] = []
+        func id(_ point: Vector) -> Int {
+            if let id = ids[point] { return id }
+            let id = parents.count
+            ids[point] = id; parents.append(id)
+            return id
+        }
+        func root(_ id: Int) -> Int {
+            var node = id
+            while parents[node] != node {
+                let ancestor = parents[parents[node]]
+                parents[node] = ancestor
+                node = ancestor
+            }
+            return node
+        }
+        for face in mesh.polygons {
+            let vertices = face.vertices.map { id($0.position) }
+            for vertex in vertices.dropFirst() {
+                let a = root(vertices[0]), b = root(vertex)
+                if a != b { parents[max(a, b)] = min(a, b) }
+            }
+        }
+        return Set(parents.indices.map { root($0) }).count
     }
 
     /// Independent oblique-ray parity check; deduplicate shared-edge intersections.

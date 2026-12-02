@@ -4,7 +4,17 @@ Updated: 2026-12-02
 
 visionOS tabletop composition prototype. Ten bundled USDZ assets can be arranged on a 0.5 × 0.5 m white grid. Large presents a live 12× copy in the distance with an HDRI or a coexisting Apple environment. **Merge generates a closed union surface, with a pure-white, double-sided material.** Return to Edit restores the original objects. Physical wall thickness and mesh export are not implemented.
 
-## Latest change: drag objects to Delete
+## Latest fix: merged triangle artifacts
+
+The previous custom surface-net extractor split warped quads on a fixed diagonal and flipped individual triangles against an axis. It also used occupancy gradients as lighting normals. Watertightness alone missed inconsistent orientation and edges used by four faces. On the actual overlapping chair pair, the old output contained 570 non-manifold edges, 1,535 winding-conflict edges and 7,576 vertex-normal/face disagreements; this is a diagnosed mesh defect, not evidence of a RealityKit lighting failure.
+
+VolumeUnion now uses a consistent six-tetrahedron cell decomposition, shared edge intersections, shorter internal diagonals and explicit edge-incidence/orientation validation before display. The scalar field uses fractional scanline coverage and merged winding intervals. Intersections stay away from nearly coincident Float32 endpoints. Lighting normals are rebuilt from the actual triangles, then smoothed over indexed adjacency; a crease fallback prevents normals pointing through a face. Geometry is not moved by this normal filter. The extraction grid is now max(longest dimension / 128, 0.8 mm), keeping roughly millimeter-scale tabletop precision while controlling the higher triangle count of tetrahedral extraction. Thin details/gaps below this spacing can still disappear; this remains an approximate reconstruction.
+
+Diagnostics on all ten same-asset pairs found zero non-manifold edges, winding conflicts, invalid/reversed normals or duplicate triangles. Apple/chair checks also round-trip through actual RealityKit MeshResource buffers. Additional offscreen shaded renders were inspected on macOS; they are not headset screenshots. Some sampling softness/banding can remain, so do not describe the reconstruction as exact CAD-quality geometry or promise a headset frame rate from host tests. The extended MeshBooleanChecks suite now verifies these topology/normal invariants alongside the existing union, containment, interior material and cancellation checks.
+
+Euclid remains pinned to 0.10.8. Its remote tags were checked on 2026-12-02 and this was the latest tag; upgrading the same library would not replace the app's custom surface extraction. Manifold-Swift (https://github.com/tomasf/manifold-swift) is another solid-geometry option whose manifest includes visionOS, but its C++ interoperability/dependencies need a separate integration and asset validation. It is not used by this change.
+
+## Drag objects to Delete
 
 A Delete rectangle is attached below the left Objects catalog. It is part of the existing world-fixed menu, not a window or an Inside popup. The drop surface stays 4 cm above the workbench; catalog rows and their header grow upward to leave room, keeping the target above a physical table. The SwiftUI attachment is display-only and has no collision/input target. ObjectDeleteZone shares the menu layout and supplies a padded workbench-space hit volume.
 
@@ -48,7 +58,7 @@ The extended optimized macOS checks passed for actual containment, inward materi
 
 Place at least two objects, then choose Merge on the right panel. Geometry is captured in workbench coordinates, including nested entity normalization and MeshResource instance transforms. Expensive work runs in a detached task. A small progress indicator and Cancel Merge replace the button while processing. Catalog input and individual editing are disabled until cancellation or Return to Edit. The original objects remain visible during processing and are hidden only after a valid result is ready.
 
-Euclid 0.10.8 is pinned through Swift Package Manager. Input faces are repaired and consistently oriented. Only small convex inputs (at most 512 faces total) attempt a bounded exact Boolean union. Supplied scanned meshes defeat BSP coplanarity assumptions, including a Debug assertion in Euclid/Polygon+CSG.swift; they go directly to volumetric union instead of entering that unstable path. Invalid exact results or an expired three-second exact-operation budget also use reconstruction. Volumetric union uses nonzero winding scanlines and a filtered surface-net boundary, with a grid spacing of max(longest composition dimension / 176, 0.8 mm). Small details and gaps below this spacing may disappear or merge. Reconstruction can produce more triangles than the source models; it is not an export-quality decimator or a promise of exact topology.
+Euclid 0.10.8 is pinned through Swift Package Manager. Input faces are repaired and consistently oriented. Only small convex inputs (at most 512 faces total) attempt a bounded exact Boolean union. Supplied scanned meshes defeat BSP coplanarity assumptions, including a Debug assertion in Euclid/Polygon+CSG.swift; they go directly to volumetric union instead of entering that unstable path. Invalid exact results or an expired three-second exact-operation budget also use reconstruction. Volumetric union uses fractional nonzero-winding scanlines, grid filtering and a consistently oriented marching-tetrahedron boundary, with a grid spacing of max(longest composition dimension / 128, 0.8 mm). Small details and gaps below this spacing may disappear or merge. Reconstruction can produce more triangles than the source models; it is not an export-quality decimator or a promise of exact topology.
 
 Only nonempty, watertight results are displayed. Pure-white PhysicallyBasedMaterial uses faceCulling = none, so the same zero-thickness boundary is visible from either side. This provides an interior surface view without constructing a second wall or thickness. Existing HDRI/system lighting applies to the result. Both tabletop and full-scale copies switch to the merged surface together.
 
@@ -96,7 +106,7 @@ To use System Environment, select Large, choose Background → System Environmen
 - MergePrototype/InteractionSession.swift — framework-independent gesture identity and exclusive target ownership.
 - MergePrototype/FusionController.swift — canonical template loading, fitted collisions, drag transforms, plane placement, full-scale copies, HDRI.
 - MergePrototype/MeshBoolean.swift — value-only geometry snapshots, input repair, bounded exact Boolean union and fallback selection.
-- MergePrototype/VolumeUnion.swift — volumetric union fallback and shared surface-net boundary.
+- MergePrototype/VolumeUnion.swift — volumetric union, manifold tetrahedral boundary extraction and geometry-based smooth lighting normals.
 - MergePrototype/RealityMeshBridge.swift — nested RealityKit mesh extraction, white double-sided result creation.
 - MergePrototype/InsideGeometry.swift — interior-point sampling, clearance estimation, entry translation and merged geometry metadata.
 - MergePrototype/StudioViewMode.swift — three view modes, scales and Inside availability.
