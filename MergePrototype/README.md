@@ -1,8 +1,20 @@
 # MergePrototype — developer handoff
 
-Updated: 2026-11-24
+Updated: 2026-12-01
 
-visionOS tabletop composition prototype. Ten bundled USDZ assets can be arranged on a 0.5 × 0.5 m white grid. Full-scale view presents a live 12× copy 3.6 m ahead, surrounded by one of three EXR panoramas. There is currently **no Boolean union, hollow shell, or export mesh**.
+visionOS tabletop composition prototype. Ten bundled USDZ assets can be arranged on a 0.5 × 0.5 m white grid. Full-scale view presents a live 12× copy 3.6 m ahead with an HDRI or a coexisting Apple environment. **Merge now generates a closed union surface, with a pure-white, double-sided material.** Return to Edit restores the original objects. Physical wall thickness and mesh export are not implemented.
+
+## Latest change: Merge / Return to Edit
+
+Place at least two objects, then choose Merge on the right panel. Geometry is captured in workbench coordinates, including nested entity normalization and MeshResource instance transforms. Expensive work runs in a detached task. A small progress indicator and Cancel Merge replace the button while processing. Catalog input and individual editing are disabled until cancellation or Return to Edit. The original objects remain visible during processing and are hidden only after a valid result is ready.
+
+Euclid 0.10.8 is pinned through Swift Package Manager. Input faces are repaired and consistently oriented. Only small convex inputs (at most 512 faces total) attempt a bounded exact Boolean union. Supplied scanned meshes defeat BSP coplanarity assumptions, including a Debug assertion in Euclid/Polygon+CSG.swift; they go directly to volumetric union instead of entering that unstable path. Invalid exact results or an expired three-second exact-operation budget also use reconstruction. Volumetric union uses nonzero winding scanlines and a filtered surface-net boundary, with a grid spacing of max(longest composition dimension / 176, 0.8 mm). Small details and gaps below this spacing may disappear or merge. Reconstruction can produce more triangles than the source models; it is not an export-quality decimator or a promise of exact topology.
+
+Only nonempty, watertight results are displayed. Pure-white PhysicallyBasedMaterial uses faceCulling = none, so the same zero-thickness boundary is visible from either side. This provides an interior surface view without constructing a second wall or thickness. Existing HDRI/system lighting applies to the result. Both tabletop and full-scale copies switch to the merged surface together.
+
+Original entities, transforms, and materials are retained rather than replaced. Return to Edit removes the preview and restores input/visibility. Editing invalidates pending work; cancellation checks and a request ID prevent old results from appearing later. No drag/pinch thresholds or gesture ownership rules were changed for this feature.
+
+Local optimized macOS RealityKit checks passed for all ten overlapping same-asset pairs and a ten-asset mixed composition. Final same-asset pair runs were about 0.1–2 seconds after routing scanned assets directly to reconstruction; these are host measurements, not AVP timing guarantees. An unoptimized Debug run took about 20 seconds for the apple pair, versus roughly 1 second optimized. The shared Xcode scheme therefore uses Release for Run. Debug is retained for Test/Analyze and can be selected manually for step debugging or --verify-studio diagnostics; optimized stepping has limitations. Full-scale/headset appearance and frame rate still need device testing.
 
 ## Interaction
 
@@ -14,7 +26,7 @@ Dragging a card starts one InteractionSession. It requests at most one clone for
 
 Releasing or cancelling clears the session. A model that finishes loading after its creating gesture has ended is discarded rather than appearing unexpectedly. Existing objects preserve their original grab offset. Their visual bottoms snap within 5 cm of the grid. Changing immersion mode, clearing, undoing, or leaving the view also ends the current interaction.
 
-The right SwiftUI panel retains Make White, Undo (delete last), Clear, and Full-scale view. Its Background menu offers System Environment (visionOS 26+) alongside Morning / Night / Grass HDRI. It remains beside the grid.
+The right SwiftUI panel contains Merge / Return to Edit, Make White, Undo (delete last), Clear, and Full-scale view. Its Background menu offers System Environment (visionOS 26+) alongside Morning / Night / Grass HDRI. It remains beside the grid.
 
 ## Assets and collisions
 
@@ -43,9 +55,13 @@ To use System Environment, enable Full-scale view, choose Background → System 
 - MergePrototype/ImmersiveView.swift — cards, control attachment, one targeted gesture, GestureState cancellation cleanup.
 - MergePrototype/InteractionSession.swift — framework-independent gesture identity and exclusive target ownership.
 - MergePrototype/FusionController.swift — canonical template loading, fitted collisions, drag transforms, plane placement, full-scale copies, HDRI.
+- MergePrototype/MeshBoolean.swift — value-only geometry snapshots, input repair, bounded exact Boolean union and fallback selection.
+- MergePrototype/VolumeUnion.swift — volumetric union fallback and shared surface-net boundary.
+- MergePrototype/RealityMeshBridge.swift — nested RealityKit mesh extraction, white double-sided result creation.
 - MergePrototype/AppModel.swift — observable scene/UI state and edit commands.
 - MergePrototype/MergePrototypeApp.swift — required bootstrap window and mixed/full ImmersiveSpace.
 - Tests/InteractionSessionChecks.swift — repeat-event, target-switch, release, late-load, cancellation, and pickup-offset regression checks.
+- Tests/MeshBooleanChecks.swift + run-boolean-checks.sh — macOS geometry, real USDZ, rendering-resource and cancellation checks.
 - Packages/RealityKitContent — retained Reality Composer Pro package.
 - TossGameController.swift — excluded legacy file; do not reactivate.
 
@@ -60,7 +76,17 @@ swiftc -o /tmp/merge-session-checks MergePrototype/InteractionSession.swift Test
 /tmp/merge-session-checks
 ```
 
-In a Debug build, launch with --verify-studio to run bundled-resource checks in the simulator. It checks all ten normalized USDZ templates, reports clone timings, loads all three HDRI lighting resources, checks IBL receiver wiring, ensures full-scale copies cannot receive input, and verifies lighting overrides are removed in mixed mode. Results are printed with [StudioChecks].
+Run geometry checks on macOS 15+ (downloads the pinned Swift package on first use):
+
+```sh
+bash Tests/run-boolean-checks.sh
+```
+
+These check exact overlapping/identical/touching unions, reversed winding, reconstructed volume and surface area, removal of contained surfaces, separated components, all ten actual RealityKit USDZ pairs, a mixed ten-model union, double-sided material setup, preservation of imported transforms, and cancellation.
+
+The final standalone checks passed in both Release and Debug. The final app also compiled for visionOS device and simulator in Release; Debug builds were compiled during implementation. Existing InteractionSession regression checks passed unchanged.
+
+In a Debug build, launch with --verify-studio to run bundled-resource checks in the simulator. It checks all ten normalized USDZ templates, reports clone timings, loads all three HDRI lighting resources, checks IBL receiver wiring, ensures full-scale copies cannot receive input, and verifies lighting overrides are removed in mixed mode. It also exercises Merge, Return to Edit, cancellation, original-transform restoration, and full-scale presentation switching. Results are printed with [StudioChecks]. This simulator-only diagnostic path is available but has not been executed for this change; the standalone macOS geometry checks have been executed.
 
 These checks verify state and resource correctness. They do not substitute for headset pinch/release testing. Do not describe a successful compilation as proof that interaction feels correct.
 

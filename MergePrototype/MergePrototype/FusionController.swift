@@ -1,4 +1,5 @@
 import ARKit
+import Euclid
 import ImageIO
 import RealityKit
 import SwiftUI
@@ -27,6 +28,12 @@ final class FusionController {
     private let planeProvider = PlaneDetectionProvider(alignments: [.horizontal])
 
     private var sources: [Entity] = []
+    private var mergedEntity: Entity?
+    private var mergeTask: Task<Void, Never>?
+    private var mergeWorker: Task<Euclid.Mesh, Error>?
+    private var mergeRequest = UUID()
+    private var lastMerge = 0
+    private var lastReturnToEdit = 0
     private var templates: [String: Entity] = [:]
     private var templateLoads: [String: Task<Entity?, Never>] = [:]
     private var warmupTasks: [Task<Void, Never>] = []
@@ -138,12 +145,20 @@ final class FusionController {
         // no overlapping boxes, and no second SwiftUI gesture on the same card.
         card.components.set(CollisionComponent(shapes: [.generateBox(size: [0.074, 0.068, 0.008])]))
         enableInput(on: card)
+        if appModel?.mergeState != .editing, var input = card.components[InputTargetComponent.self] {
+            input.isEnabled = false
+            card.components.set(input)
+        }
         paletteRoot.addChild(card)
         attachedCards.insert(asset)
     }
 
     func consumeCommands(model: AppModel) {
         guard configured else { return }
+        if model.returnToEditToken != lastReturnToEdit {
+            lastReturnToEdit = model.returnToEditToken
+            returnToEditing()
+        }
         if model.resetToken != lastReset {
             lastReset = model.resetToken
             clearSources()
@@ -151,26 +166,35 @@ final class FusionController {
         if model.clearToken != lastClear { lastClear = model.clearToken; clearSources() }
         if model.undoToken != lastUndo {
             lastUndo = model.undoToken
-            endInteraction()
-            sources.popLast()?.removeFromParent()
-            rebuildFullScaleComposition()
-            refreshState()
+            if model.mergeState == .editing {
+                endInteraction()
+                sources.popLast()?.removeFromParent()
+                rebuildFullScaleComposition()
+                refreshState()
+            }
         }
         if model.makeWhiteToken != lastWhite {
             lastWhite = model.makeWhiteToken
-            let material = SimpleMaterial(color: .white, isMetallic: false)
-            sources.forEach { replaceMaterials(in: $0, with: material) }
-            rebuildFullScaleComposition()
+            if model.mergeState == .editing {
+                let material = SimpleMaterial(color: .white, isMetallic: false)
+                sources.forEach { replaceMaterials(in: $0, with: material) }
+                rebuildFullScaleComposition()
+            }
         }
         if model.addAssetToken != lastAdd { lastAdd = model.addAssetToken; addAsset(model.assetToAdd) }
         if model.addAppleToken != lastApple { lastApple = model.addAppleToken; addAsset("apple") }
         if model.addElephantToken != lastElephant { lastElephant = model.addElephantToken; addAsset("elephant") }
         if model.addCrateToken != lastCrate { lastCrate = model.addCrateToken; addAsset("crate") }
+        if model.mergeToken != lastMerge {
+            lastMerge = model.mergeToken
+            beginMerge()
+        }
         if appliedBackground != model.scaledBackground { configureBackground(model.scaledBackground) }
         // Do not write observable UI state on every RealityView update.
     }
 
     func drag(_ value: EntityTargetValue<DragGesture.Value>) {
+        guard appModel?.mergeState == .editing else { return }
         let target = value.entity
         guard target.components.has(StudioInputTarget.self) else { return }
         if let active = interaction.active, active.target != target.name { return }
@@ -284,6 +308,7 @@ final class FusionController {
     }
 
     private func addAsset(_ asset: String) {
+        guard appModel?.mergeState == .editing else { return }
         let revision = sceneRevision
         Task { @MainActor in
             guard let template = await template(for: asset), sceneRevision == revision else { return }
@@ -319,7 +344,70 @@ final class FusionController {
         for child in entity.children { removeRuntimeComponents(from: child) }
     }
 
+    private func beginMerge() {
+        guard let model = appModel, model.mergeState == .editing, sources.count >= 2 else { return }
+        endInteraction()
+        sceneRevision = UUID() // Invalidate any pending non-gesture insertion.
+        let request = UUID()
+        mergeRequest = request
+        model.mergeError = nil
+        model.mergeState = .processing
+        setEditorInputEnabled(false)
+        do {
+            let snapshot = try sources.map { try RealityMeshBridge.snapshot($0, relativeTo: workbench) }
+            let worker = Task.detached(priority: .userInitiated) { try MeshBoolean.union(snapshot) }
+            mergeWorker = worker
+            mergeTask = Task { @MainActor [weak self] in
+                do {
+                    let mesh = try await worker.value
+                    try Task.checkCancellation()
+                    let entity = try await RealityMeshBridge.entity(from: mesh)
+                    guard let self, self.mergeRequest == request, !Task.isCancelled else { return }
+                    self.mergedEntity = entity
+                    self.workbench.addChild(entity)
+                    self.sources.forEach { $0.isEnabled = false }
+                    model.mergeState = .merged
+                    self.mergeWorker = nil
+                    self.mergeTask = nil
+                    self.rebuildFullScaleComposition()
+                    self.updateLighting()
+                } catch {
+                    guard let self, self.mergeRequest == request else { return }
+                    self.returnToEditing()
+                    if !(error is CancellationError) { model.mergeError = error.localizedDescription }
+                }
+            }
+        } catch {
+            returnToEditing()
+            model.mergeError = error.localizedDescription
+        }
+    }
+
+    private func returnToEditing() {
+        mergeRequest = UUID()
+        mergeWorker?.cancel()
+        mergeTask?.cancel()
+        mergeWorker = nil
+        mergeTask = nil
+        mergedEntity?.removeFromParent()
+        mergedEntity = nil
+        sources.forEach { $0.isEnabled = true }
+        appModel?.mergeState = .editing
+        setEditorInputEnabled(true)
+        rebuildFullScaleComposition()
+    }
+
+    private func setEditorInputEnabled(_ enabled: Bool) {
+        for entity in Array(paletteRoot.children) + sources {
+            if var target = entity.components[InputTargetComponent.self] {
+                target.isEnabled = enabled
+                entity.components.set(target)
+            }
+        }
+    }
+
     private func clearSources() {
+        returnToEditing()
         sceneRevision = UUID()
         endInteraction()
         sources.forEach { $0.removeFromParent() }
@@ -360,6 +448,7 @@ final class FusionController {
 
     private func refreshState() {
         guard let model = appModel else { return }
+        if model.objectCount != sources.count { model.objectCount = sources.count }
         var count = 0
         for a in sources.indices {
             for b in sources.indices where b > a {
@@ -407,7 +496,7 @@ final class FusionController {
         contactShadows.removeAll()
         fullScaleClones.removeAll()
         guard isFullScale else { return }
-        for source in sources {
+        for source in mergedEntity.map({ [$0] }) ?? sources {
             let clone = source.clone(recursive: true)
             // Presentation copies must never steal gaze, pinch, or drag input.
             removeRuntimeComponents(from: clone)
@@ -553,6 +642,7 @@ final class FusionController {
     }
 
     func stop() {
+        returnToEditing()
         endInteraction()
         planeTask?.cancel()
         environmentTask?.cancel()
@@ -598,6 +688,31 @@ final class FusionController {
             }
             setFullScale(false)
             precondition(!hasReceiver(in: sample), "Mixed mode must restore default lighting")
+            let second = value.clone(recursive: true)
+            second.position = sample.position + [0.10, 0, 0]
+            workbench.addChild(second)
+            sources.append(second)
+            enableInput(on: second)
+            refreshState()
+            let transforms = sources.map(\.transform)
+            beginMerge()
+            await mergeTask?.value
+            precondition(appModel?.mergeState == .merged, appModel?.mergeError ?? "Merge failed")
+            precondition(mergedEntity != nil && sources.allSatisfy { !$0.isEnabled }, "Originals must be hidden")
+            setFullScale(true)
+            precondition(fullScaleComposition.children.count == 1, "Full-scale must show the merged result")
+            precondition(!hasInput(in: fullScaleComposition), "Merged presentation must not capture input")
+            returnToEditing()
+            precondition(sources.map(\.transform) == transforms && sources.allSatisfy(\.isEnabled), "Return must preserve the originals")
+            precondition(fullScaleComposition.children.count == 2, "Return must restore editable full-scale copies")
+            beginMerge()
+            let cancelledTask = mergeTask
+            returnToEditing()
+            await cancelledTask?.value
+            precondition(mergedEntity == nil && appModel?.mergeState == .editing, "Cancelled results must not reappear")
+            precondition(sources.allSatisfy { $0.components[InputTargetComponent.self]?.isEnabled == true }, "Input must be restored")
+            setFullScale(false)
+            print("[StudioChecks] MERGE / RETURN / CANCEL / FULL-SCALE CHECKS PASSED")
             clearSources()
         }
         print("[StudioChecks] ALL RESOURCE / SCALE / COLLISION / LIGHTING CHECKS PASSED")

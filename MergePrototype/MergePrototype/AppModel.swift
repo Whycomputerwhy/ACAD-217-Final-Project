@@ -53,6 +53,12 @@ final class AppModel {
     var undoToken = 0
     var clearToken = 0
     var makeWhiteToken = 0
+    enum MergeState { case editing, processing, merged }
+    var mergeState: MergeState = .editing
+    var objectCount = 0
+    var mergeToken = 0
+    var returnToEditToken = 0
+    var mergeError: String?
     var addAssetToken = 0
     var assetToAdd = "apple"
     var fullScaleView = false

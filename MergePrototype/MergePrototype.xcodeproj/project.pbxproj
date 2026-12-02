@@ -26,6 +26,10 @@
 		100000000000000000000019 /* NightSky.skybox in Resources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000020 /* NightSky.skybox */; };
 		100000000000000000000020 /* NoonGrass.skybox in Resources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000021 /* NoonGrass.skybox */; };
 		100000000000000000000006 /* RealityKitContent in Frameworks */ = {isa = PBXBuildFile; productRef = 900000000000000000000001 /* RealityKitContent */; };
+		100000000000000000000023 /* MeshBoolean.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000023; };
+		100000000000000000000024 /* RealityMeshBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000024; };
+		100000000000000000000025 /* Euclid in Frameworks */ = {isa = PBXBuildFile; productRef = 900000000000000000000002; };
+		100000000000000000000026 /* VolumeUnion.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000026; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -51,13 +55,16 @@
 		200000000000000000000019 /* MorningSky.skybox */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Resources/MorningSky.skybox; sourceTree = "<group>"; };
 		200000000000000000000020 /* NightSky.skybox */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Resources/NightSky.skybox; sourceTree = "<group>"; };
 		200000000000000000000021 /* NoonGrass.skybox */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Resources/NoonGrass.skybox; sourceTree = "<group>"; };
+		200000000000000000000023 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeshBoolean.swift; sourceTree = "<group>"; };
+		200000000000000000000024 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RealityMeshBridge.swift; sourceTree = "<group>"; };
+		200000000000000000000026 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VolumeUnion.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
 		300000000000000000000001 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
-			files = (100000000000000000000006 /* RealityKitContent in Frameworks */,);
+			files = (100000000000000000000006 /* RealityKitContent in Frameworks */,100000000000000000000025 /* Euclid in Frameworks */,);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXFrameworksBuildPhase section */
@@ -80,6 +87,9 @@
 				200000000000000000000004 /* ImmersiveView.swift */,
 				200000000000000000000008 /* FusionController.swift */,
 				200000000000000000000022 /* InteractionSession.swift */,
+				200000000000000000000026 /* VolumeUnion.swift */,
+				200000000000000000000024 /* RealityMeshBridge.swift */,
+				200000000000000000000023 /* MeshBoolean.swift */,
 				200000000000000000000009 /* apple.usdz */,
 				200000000000000000000010 /* elephant.usdz */,
 				200000000000000000000011 /* crate.usdz */,
@@ -118,7 +128,7 @@
 			buildRules = ();
 			dependencies = ();
 			name = MergePrototype;
-			packageProductDependencies = (900000000000000000000001 /* RealityKitContent */,);
+			packageProductDependencies = (900000000000000000000002 /* Euclid */,900000000000000000000001 /* RealityKitContent */,);
 			productName = MergePrototype;
 			productReference = 200000000000000000000007 /* MergePrototype.app */;
 			productType = "com.apple.product-type.application";
@@ -140,7 +150,7 @@
 			knownRegions = (en, Base);
 			mainGroup = 400000000000000000000001;
 			minimizedProjectReferenceProxies = 1;
-			packageReferences = (A000000000000000000000001 /* XCLocalSwiftPackageReference "Packages/RealityKitContent" */,);
+			packageReferences = (A000000000000000000000002 /* Euclid */,A000000000000000000000001 /* XCLocalSwiftPackageReference "Packages/RealityKitContent" */,);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 400000000000000000000003 /* Products */;
 			projectDirPath = "";
@@ -164,6 +174,9 @@
 				100000000000000000000004,
 				100000000000000000000007,
 				100000000000000000000022,
+				100000000000000000000026,
+				100000000000000000000024,
+				100000000000000000000023,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -185,7 +198,12 @@
 		A000000000000000000000001 /* XCLocalSwiftPackageReference "Packages/RealityKitContent" */ = {isa = XCLocalSwiftPackageReference; relativePath = Packages/RealityKitContent; };
 /* End XCLocalSwiftPackageReference section */
 
+/* Begin XCRemoteSwiftPackageReference section */
+		A000000000000000000000002 /* Euclid */ = {isa = XCRemoteSwiftPackageReference; repositoryURL = "https://github.com/nicklockwood/Euclid.git"; requirement = {kind = exactVersion; version = 0.10.8; }; };
+/* End XCRemoteSwiftPackageReference section */
+
 /* Begin XCSwiftPackageProductDependency section */
+		900000000000000000000002 /* Euclid */ = {isa = XCSwiftPackageProductDependency; package = A000000000000000000000002; productName = Euclid; };
 		900000000000000000000001 /* RealityKitContent */ = {isa = XCSwiftPackageProductDependency; package = A000000000000000000000001 /* XCLocalSwiftPackageReference "Packages/RealityKitContent" */; productName = RealityKitContent; };
 /* End XCSwiftPackageProductDependency section */
 	};

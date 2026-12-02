@@ -1,0 +1,15 @@
+{
+  "originHash" : "1f9131817a99fa4262bb5713ecd168a71e29f06d14ce78937674fd1c26add76b",
+  "pins" : [
+    {
+      "identity" : "euclid",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/nicklockwood/Euclid.git",
+      "state" : {
+        "revision" : "71d9972a3e6b6938b617ffd686e52c7921951374",
+        "version" : "0.10.8"
+      }
+    }
+  ],
+  "version" : 3
+}

@@ -105,12 +105,29 @@ private struct EditPalette: View {
                 Text("Grass HDRI").tag(AppModel.ScaledBackground.grass)
             }
             .pickerStyle(.menu)
+            if model.mergeState == .editing {
+                Button("Merge") { model.mergeToken += 1 }
+                    .disabled(model.objectCount < 2)
+                    .buttonStyle(.borderedProminent)
+            } else {
+                HStack {
+                    if model.mergeState == .processing { ProgressView().controlSize(.small) }
+                    Button(model.mergeState == .processing ? "Cancel Merge" : "Return to Edit") {
+                        model.returnToEditToken += 1
+                    }
+                }.buttonStyle(.borderedProminent)
+            }
             HStack {
                 Button("Make White") { model.makeWhiteToken += 1 }
                 Button("Undo") { model.undoToken += 1 }
                 Button("Clear") { model.clearToken += 1 }
-            }.buttonStyle(.bordered)
+            }.buttonStyle(.bordered).disabled(model.mergeState != .editing)
         }
         .padding(16).frame(width: 290).glassBackgroundEffect()
+        .alert("Unable to Merge", isPresented: Binding(
+            get: { model.mergeError != nil }, set: { if !$0 { model.mergeError = nil } }
+        )) {
+            Button("OK") { model.mergeError = nil }
+        } message: { Text(model.mergeError ?? "") }
     }
 }

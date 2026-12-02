@@ -1,0 +1,16 @@
+#!/bin/bash
+set -euo pipefail
+project_dir="$(cd "$(dirname "$0")/.." && pwd)"
+check_dir="$(mktemp -d "${TMPDIR:-/tmp}/MergeBooleanChecks.XXXXXX")"
+trap 'rm -rf "$check_dir"' EXIT
+mkdir -p "$check_dir/Sources/Checks"
+cp "$project_dir/MergePrototype/MeshBoolean.swift" "$project_dir/MergePrototype/VolumeUnion.swift" "$project_dir/MergePrototype/RealityMeshBridge.swift" "$check_dir/Sources/Checks/"
+cp "$project_dir/Tests/MeshBooleanChecks.swift" "$check_dir/Sources/Checks/Checks.swift"
+cat > "$check_dir/Package.swift" <<'SWIFT'
+// swift-tools-version: 6.0
+import PackageDescription
+let package = Package(name: "MergeChecks", platforms: [.macOS(.v15)],
+    dependencies: [.package(url: "https://github.com/nicklockwood/Euclid.git", exact: "0.10.8")],
+    targets: [.executableTarget(name: "Checks", dependencies: [.product(name: "Euclid", package: "euclid")])])
+SWIFT
+MERGE_ASSET_DIRECTORY="$project_dir/MergePrototype/Resources" swift run --package-path "$check_dir" -c release Checks
