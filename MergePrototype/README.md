@@ -4,7 +4,15 @@ Updated: 2026-12-02
 
 visionOS tabletop composition prototype. Ten bundled USDZ assets can be arranged on a 0.5 × 0.5 m white grid. Large presents a live 12× copy in the distance with an HDRI or a coexisting Apple environment. **Merge generates a closed union surface, with a pure-white, double-sided material.** Return to Edit restores the original objects. Physical wall thickness and mesh export are not implemented.
 
-## Latest fix: remove stale objects from the distant Boolean presentation
+## Latest change: drag objects to Delete
+
+A Delete rectangle is attached below the left Objects catalog. It is part of the existing world-fixed menu, not a window or an Inside popup. The drop surface stays 4 cm above the workbench; catalog rows and their header grow upward to leave room, keeping the target above a physical table. The SwiftUI attachment is display-only and has no collision/input target. ObjectDeleteZone shares the menu layout and supplies a padded workbench-space hit volume.
+
+During the existing captured system drag, the latest grab location highlights the target red. Only normal finishDrag/onEnded may commit deletion, and only for that gesture's captured source. endInteraction clears the highlight and never deletes, so GestureState cancellation, scene changes, Merge, Undo and Clear cannot accidentally drop-delete an object. The existing drag movement, snap, pinch activation and async clone guards are unchanged. Removing a source updates object count, Merge availability and the distant Large composition. Duplicate release/removal requests cannot delete another source. Catalog templates/resources are retained. Merged objects remain locked as before; Return to Edit re-enables individual drag deletion.
+
+InteractionSessionChecks now covers drop-zone bounds, separation from catalog cards/tabletop, above-table placement, additional catalog rows and drag ownership alongside the existing 10,000-update/pickup/release/cancellation checks. Debug --verify-studio additionally checks single-source deletion, repeated deletion and Large synchronization; that interactive diagnostic path remains available but unexecuted here.
+
+## Remove stale objects from the distant Boolean presentation
 
 RealityKit's Entity.ChildCollection is live. Calling children.forEach { $0.removeFromParent() } while iterating skips children: a standalone reproduction with two originals left one attached. The old rebuild could therefore display the Boolean result alongside leftover original copies. Large now clears the composition and shadow collections with children.removeAll() before adding the selected objects. After Merge the selected set contains only the Boolean result. Repeated Inside entry uses the same whole-collection clearing for its lights, avoiding accumulated lights.
 

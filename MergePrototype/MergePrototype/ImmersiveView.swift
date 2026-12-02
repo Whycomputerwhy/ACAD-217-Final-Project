@@ -26,6 +26,9 @@ struct ImmersiveView: View {
                 }
             }
             Attachment(id: "editPalette") { EditPalette(model: model) }
+            Attachment(id: "objectDeleteZone") {
+                ObjectDeleteTarget(model: model).allowsHitTesting(false)
+            }
         }
         .gesture(
             DragGesture(minimumDistance: 2)
@@ -65,9 +68,28 @@ struct ImmersiveView: View {
     private func attachPanels(_ attachments: RealityViewAttachments) {
         fusion.attachHeader(attachments.entity(for: "objectHeader"))
         fusion.attachEditPalette(attachments.entity(for: "editPalette"))
+        fusion.attachDeleteZone(attachments.entity(for: "objectDeleteZone"))
         for (index, asset) in FusionController.availableAssets.enumerated() {
             fusion.attachCatalogCard(attachments.entity(for: asset), asset: asset, index: index)
         }
+    }
+}
+
+private struct ObjectDeleteTarget: View {
+    let model: AppModel
+
+    var body: some View {
+        Label("Delete", systemImage: "trash")
+            .font(.system(size: 20, weight: .semibold))
+            .foregroundStyle(model.isDeleteTargeted ? Color.red : Color.white)
+            .frame(width: 236, height: 72)
+            .background(model.isDeleteTargeted ? Color.red.opacity(0.25) : Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
+            .overlay {
+                RoundedRectangle(cornerRadius: 12)
+                    .strokeBorder(model.isDeleteTargeted ? Color.red : Color.white.opacity(0.35), lineWidth: model.isDeleteTargeted ? 3 : 1)
+            }
+            .glassBackgroundEffect()
+            .opacity(model.mergeState == .editing ? 1 : 0.35)
     }
 }
 

@@ -56,6 +56,8 @@ final class FusionController {
     private var attachedCards: Set<String> = []
     private var headerAttached = false
     private var editAttached = false
+    private var deleteZoneAttached = false
+    private var deleteZone: ObjectDeleteZone { ObjectDeleteZone(catalogRows: (Self.availableAssets.count + 1) / 2) }
     private var placementLocked = false
     private var configured = false
     private var isFullScale = false
@@ -137,7 +139,7 @@ final class FusionController {
     func attachHeader(_ attachment: Entity?) {
         guard let attachment, !headerAttached else { return }
         headerAttached = true
-        attachment.position = [-0.36, 0.385, 0.06]
+        attachment.position = [-0.36, deleteZone.catalogTopY + 0.065, 0.06]
         attachment.scale = SIMD3(repeating: 0.65)
         paletteRoot.addChild(attachment)
     }
@@ -158,7 +160,7 @@ final class FusionController {
             materials: [UnlitMaterial(color: .init(white: 0.10, alpha: 1))]
         )
         card.name = "Catalog-\(asset)"
-        card.position = [-0.40 + Float(index % 2) * 0.08, 0.32 - Float(index / 2) * 0.075, 0.06]
+        card.position = [-0.40 + Float(index % 2) * 0.08, deleteZone.catalogTopY - Float(index / 2) * ObjectDeleteZone.rowSpacing, 0.06]
         card.addChild(attachment)
         attachment.position.z = 0.003
         // Each attachment has its own target. No estimates of rows in a large panel,
@@ -171,6 +173,15 @@ final class FusionController {
         }
         paletteRoot.addChild(card)
         attachedCards.insert(asset)
+    }
+
+    func attachDeleteZone(_ attachment: Entity?) {
+        guard let attachment, !deleteZoneAttached else { return }
+        deleteZoneAttached = true
+        attachment.position = deleteZone.center
+        attachment.scale = SIMD3(repeating: 0.65)
+        // No collider or input target: the source keeps the same drag until release.
+        paletteRoot.addChild(attachment)
     }
 
     func consumeCommands(model: AppModel) {
@@ -259,6 +270,7 @@ final class FusionController {
     }
 
     func finishDrag(_ value: EntityTargetValue<DragGesture.Value>) {
+        var droppedEntity: Entity?
         // Consume the last event before dropping the captured target.
         if let active = interaction.active, active.target == value.entity.name {
             let point = usesHandPose ? value.inputDevicePose3D?.position : value.location3D
@@ -266,11 +278,14 @@ final class FusionController {
                 _ = interaction.update(target: active.target, position: value.convert(point, from: .local, to: workbench))
                 updateDraggedEntity()
             }
+            if appModel?.isDeleteTargeted == true { droppedEntity = draggedEntity }
         }
         endInteraction()
+        if let droppedEntity { deleteSource(droppedEntity) }
     }
 
     func endInteraction() {
+        setDeleteTargeted(false)
         guard interaction.end() != nil else { return }
         if let entity = draggedEntity, entity.parent != nil {
             entity.position = snappedPosition(for: entity, requested: entity.position)
@@ -286,7 +301,20 @@ final class FusionController {
         guard let drag = interaction.active, let entity = draggedEntity else { return }
         let position = objectStart + (drag.latest - drag.start)
         entity.position = snappedPosition(for: entity, requested: position)
+        setDeleteTargeted(deleteZone.contains(drag.latest))
         syncFullScaleTransform(for: entity)
+    }
+
+    private func setDeleteTargeted(_ targeted: Bool) {
+        if let model = appModel, model.isDeleteTargeted != targeted { model.isDeleteTargeted = targeted }
+    }
+
+    private func deleteSource(_ entity: Entity) {
+        guard appModel?.mergeState == .editing,
+              let index = sources.firstIndex(where: { $0 === entity }) else { return }
+        sources.remove(at: index).removeFromParent()
+        rebuildFullScaleComposition()
+        refreshState()
     }
 
     private func template(for asset: String) async -> Entity? {
@@ -837,6 +865,12 @@ final class FusionController {
             await cancelledTask?.value
             precondition(mergedEntity == nil && appModel?.mergeState == .editing, "Cancelled results must not reappear")
             precondition(sources.allSatisfy { $0.components[InputTargetComponent.self]?.isEnabled == true }, "Input must be restored")
+            let removed = sources[0]
+            deleteSource(removed)
+            precondition(sources.count == 1 && removed.parent == nil, "Delete must remove only the selected source")
+            precondition(fullScaleComposition.children.count == 1, "Delete must update the distant composition")
+            deleteSource(removed)
+            precondition(sources.count == 1, "A repeated drop must not remove another source")
             setViewMode(.normal)
             print("[StudioChecks] MERGE / RETURN / CANCEL / FULL-SCALE CHECKS PASSED")
             clearSources()

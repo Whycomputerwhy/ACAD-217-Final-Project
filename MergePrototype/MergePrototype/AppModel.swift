@@ -56,6 +56,7 @@ final class AppModel {
     enum MergeState { case editing, processing, merged }
     var mergeState: MergeState = .editing
     var objectCount = 0
+    var isDeleteTargeted = false
     var mergeToken = 0
     var returnToEditToken = 0
     var mergeError: String?

@@ -29,6 +29,23 @@ struct InteractionSessionChecks {
         let position = initialObject + (moved.latest - moved.start)
         precondition(abs(position.x - 0.35) < 0.00001 && abs(position.y - 0.7) < 0.00001)
         state.end()
+        let trash = ObjectDeleteZone(catalogRows: 5)
+        precondition(trash.contains(trash.center), "The Delete center must accept a drop")
+        let lastRowY = trash.catalogTopY - 4 * ObjectDeleteZone.rowSpacing
+        precondition(!trash.contains([-0.40, lastRowY, 0.06]), "The last catalog row must not overlap Delete")
+        precondition(trash.center.y - trash.halfExtents.y > 0, "Delete must remain above the real desk")
+        precondition(!trash.contains([0, 0.14, 0]), "Normal tabletop drags must not target Delete")
+        precondition(!trash.contains(trash.center + [0.10, 0, 0]))
+        precondition(!trash.contains(trash.center + [0, 0.05, 0]))
+        precondition(!trash.contains(trash.center + [0, 0, 0.12]))
+        precondition(ObjectDeleteZone(catalogRows: 6).catalogTopY > trash.catalogTopY, "New catalog rows must leave room for Delete")
+        _ = state.update(target: "Source-delete", position: trash.center)
+        let captured = state.active!.id
+        precondition(!state.update(target: "Delete", position: trash.center), "Drop indicators cannot steal the drag")
+        precondition(state.active!.id == captured)
+        state.end()
+        precondition(!state.accepts(captured), "Cancelled/released drops cannot act on a later gesture")
         print("PASS: 10,000 updates / one spawn; target ownership; release; cancellation; late-load rejection; pickup offset")
+        print("PASS: Delete bounds; no catalog/tabletop overlap; captured source ownership; catalog-row placement")
     }
 }
