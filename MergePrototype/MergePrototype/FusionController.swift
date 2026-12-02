@@ -7,6 +7,8 @@ import SwiftUI
 
 /// Only explicitly tagged card / source roots participate in the studio drag.
 struct StudioInputTarget: Component {}
+/// Only released tabletop sources receive two-hand transforms; never catalog cards.
+struct StudioPlacedObject: Component {}
 
 @MainActor
 final class FusionController {
@@ -50,6 +52,9 @@ final class FusionController {
     private var planeTask: Task<Void, Never>?
     private var interaction = InteractionSession()
     private var draggedEntity: Entity?
+    private var transforms = ObjectTransformSession()
+    private var transformedEntity: Entity?
+    private var dragWasTransformed = false
     private var objectStart = SIMD3<Float>.zero
     private var usesHandPose = false
     private var sceneRevision = UUID()
@@ -88,6 +93,7 @@ final class FusionController {
         configured = true
         appModel = model
         StudioInputTarget.registerComponent()
+        StudioPlacedObject.registerComponent()
         workbench.name = "Workbench"
         workbench.position = [0, 0.72, -0.9]
         root.addChild(workbench)
@@ -237,6 +243,7 @@ final class FusionController {
         guard appModel?.mergeState == .editing else { return }
         let target = value.entity
         guard target.components.has(StudioInputTarget.self) else { return }
+        if let owned = transforms.target, owned != target.name { return }
         if let active = interaction.active, active.target != target.name { return }
         let asset = target.name.hasPrefix("Catalog-") ? String(target.name.dropFirst(8)) : nil
         if interaction.active == nil {
@@ -252,6 +259,7 @@ final class FusionController {
         let didBegin = interaction.update(target: target.name, position: point)
         guard let drag = interaction.active else { return }
         if didBegin {
+            dragWasTransformed = transforms.isActive
             if let asset {
                 let id = drag.id
                 Task { @MainActor in
@@ -283,17 +291,24 @@ final class FusionController {
         // Consume the last event before dropping the captured target.
         if let active = interaction.active, active.target == value.entity.name {
             let point = usesHandPose ? value.inputDevicePose3D?.position : value.location3D
-            if let point {
+            // A final drag location can change reference when the second hand releases.
+            if let point, !dragWasTransformed {
                 _ = interaction.update(target: active.target, position: value.convert(point, from: .local, to: workbench))
                 updateDraggedEntity()
             }
-            if appModel?.isDeleteTargeted == true { droppedEntity = draggedEntity }
+            if appModel?.isDeleteTargeted == true, !dragWasTransformed, !transforms.isActive { droppedEntity = draggedEntity }
         }
-        endInteraction()
+        endDrag()
         if let droppedEntity { deleteSource(droppedEntity) }
     }
 
     func endInteraction() {
+        endDrag()
+        transforms.end()
+        settleTransformedObject()
+    }
+
+    func endDrag() {
         setDeleteTargeted(false)
         guard interaction.end() != nil else { return }
         if let entity = draggedEntity, entity.parent != nil {
@@ -303,14 +318,79 @@ final class FusionController {
         }
         draggedEntity = nil
         usesHandPose = false
+        dragWasTransformed = false
         refreshState()
+    }
+
+    func scaleObject(_ value: EntityTargetValue<MagnifyGesture.Value>) {
+        let entity = value.entity
+        guard canTransform(entity),
+              let scale = transforms.scale(target: entity.name, current: entity.scale, magnification: Float(value.magnification)) else { return }
+        transformedEntity = entity
+        entity.scale = scale
+        updateTransformedObject(entity)
+    }
+
+    func rotateObject(_ value: EntityTargetValue<RotateGesture3D.Value>) {
+        let entity = value.entity
+        guard canTransform(entity) else { return }
+        // Remove the converted identity frame, leaving only the rotation delta
+        // in workbench axes. This also handles SwiftUI/RealityKit handedness.
+        let frame = value.convert(Rotation3D.identity, from: .local, to: workbench)
+        let converted = value.convert(value.rotation, from: .local, to: workbench)
+        guard let orientation = transforms.rotate(target: entity.name, current: entity.orientation, delta: converted * frame.inverse) else { return }
+        transformedEntity = entity
+        entity.orientation = orientation
+        updateTransformedObject(entity)
+    }
+
+    private func canTransform(_ entity: Entity) -> Bool {
+        guard appModel?.mergeState == .editing,
+              entity.components.has(StudioPlacedObject.self),
+              sources.contains(where: { $0 === entity }),
+              transforms.target == nil || transforms.target == entity.name else { return false }
+        if let drag = interaction.active {
+            return drag.target == entity.name && draggedEntity === entity
+        }
+        return true
+    }
+
+    private func updateTransformedObject(_ entity: Entity) {
+        if interaction.active != nil { dragWasTransformed = true }
+        setDeleteTargeted(false)
+        entity.position = snappedPosition(for: entity, requested: entity.position)
+        syncFullScaleTransform(for: entity)
+    }
+
+    func finishScaling() {
+        transforms.endScaling()
+        settleTransformedObject()
+    }
+
+    func finishRotation() {
+        transforms.endRotation()
+        settleTransformedObject()
+    }
+
+    private func settleTransformedObject() {
+        guard let entity = transformedEntity else { return }
+        if entity.parent != nil {
+            entity.position = snappedPosition(for: entity, requested: entity.position)
+            syncFullScaleTransform(for: entity)
+            if draggedEntity === entity {
+                // Continue a remaining single-hand drag from this exact transform.
+                objectStart = entity.position
+                interaction.rebase()
+            }
+        }
+        if !transforms.isActive { transformedEntity = nil }
     }
 
     private func updateDraggedEntity() {
         guard let drag = interaction.active, let entity = draggedEntity else { return }
         let position = objectStart + (drag.latest - drag.start)
         entity.position = snappedPosition(for: entity, requested: position)
-        setDeleteTargeted(deleteZone.contains(drag.latest))
+        setDeleteTargeted(!transforms.isActive && !dragWasTransformed && deleteZone.contains(drag.latest))
         syncFullScaleTransform(for: entity)
     }
 
@@ -383,6 +463,7 @@ final class FusionController {
 
     private func enableInput(on entity: Entity) {
         entity.components.set(StudioInputTarget())
+        if entity.name.hasPrefix("Source-") { entity.components.set(StudioPlacedObject()) }
         entity.components.set(InputTargetComponent())
         var highlight = HoverEffectComponent.HighlightHoverEffectStyle.default
         highlight.strength = 0.35
@@ -391,6 +472,7 @@ final class FusionController {
 
     private func removeRuntimeComponents(from entity: Entity) {
         entity.components.remove(StudioInputTarget.self)
+        entity.components.remove(StudioPlacedObject.self)
         entity.components.remove(InputTargetComponent.self)
         entity.components.remove(HoverEffectComponent.self)
         entity.components.remove(CollisionComponent.self)
@@ -495,12 +577,10 @@ final class FusionController {
     }
 
     private func snappedPosition(for entity: Entity, requested: SIMD3<Float>) -> SIMD3<Float> {
-        let bounds = entity.visualBounds(relativeTo: entity)
-        let bottom = bounds.min.y * entity.scale.y
-        guard requested.y + bottom <= workSurfaceHeight + snapReleaseHeight else { return requested }
-        var result = requested
-        result.y = workSurfaceHeight - bottom
-        return result
+        // Bounds in workbench axes include both the new rotation and scale.
+        let bounds = entity.visualBounds(relativeTo: workbench)
+        return ObjectSurfaceSnap.position(requested: requested, current: entity.position, minimumY: bounds.min.y,
+                                          surfaceHeight: workSurfaceHeight, releaseHeight: snapReleaseHeight)
     }
 
     private func makeWorkbench() {

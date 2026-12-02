@@ -60,6 +60,23 @@ struct MeshBooleanChecks {
         let contained = try VolumeUnion.generate([cube, cube.scaled(by: 0.5)])
         check("contained surfaces removed", componentCount(contained) == 1 && abs(contained.signedVolume - 1) < 0.02)
 
+        // A two-hand edit changes the source root, not its normalized mesh child.
+        let editedSpace = Entity()
+        let edited = Entity()
+        edited.addChild(ModelEntity(mesh: .generateBox(size: 1)))
+        editedSpace.addChild(edited)
+        edited.scale = SIMD3(repeating: 0.2)
+        edited.orientation = simd_quatf(angle: 0.7, axis: simd_normalize(SIMD3<Float>(1,2,3)))
+        edited.position = [0.1, 0.2, -0.1]
+        let editedFirst = try RealityMeshBridge.snapshot(edited, relativeTo: editedSpace)
+        edited.position += edited.orientation.act(SIMD3<Float>(0.1,0,0))
+        let editedTransform = edited.transform
+        let editedSecond = try RealityMeshBridge.snapshot(edited, relativeTo: editedSpace)
+        let editedUnion = try await Task.detached { try MeshBoolean.union([editedFirst, editedSecond]) }.value
+        check("rotated scaled sources merge at edited transforms", abs(editedUnion.signedVolume - 0.012) / 0.012 < 0.03)
+        checkSurface(editedUnion, label: "rotated scaled sources")
+        check("Merge preserves edited source transform", edited.transform == editedTransform)
+
         let folder = URL(fileURLWithPath: ProcessInfo.processInfo.environment["MERGE_ASSET_DIRECTORY"]!)
         let space = Entity()
         var mixed: [[BooleanPart]] = []

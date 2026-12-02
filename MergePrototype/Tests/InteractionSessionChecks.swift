@@ -1,4 +1,5 @@
 import Foundation
+import simd
 
 @main
 struct InteractionSessionChecks {
@@ -28,7 +29,43 @@ struct InteractionSessionChecks {
         let moved = state.active!
         let position = initialObject + (moved.latest - moved.start)
         precondition(abs(position.x - 0.35) < 0.00001 && abs(position.y - 0.7) < 0.00001)
+        state.rebase()
+        precondition(state.active!.id == moved.id, "Rebasing must preserve gesture ownership")
+        precondition(state.active!.start == moved.latest)
+        _ = state.update(target: "Source-A", position: moved.latest + [0.1, 0, 0])
+        precondition(abs((state.active!.latest - state.active!.start).x - 0.1) < 0.00001)
         state.end()
+        var transform = ObjectTransformSession()
+        var scale = SIMD3<Float>(repeating: 1)
+        for _ in 0..<1_000 {
+            scale = transform.scale(target: "A", current: scale, magnification: 1.5)!
+        }
+        precondition(scale == SIMD3<Float>(repeating: 1.5), "Cumulative values must not compound")
+        precondition(transform.scale(target: "B", current: scale, magnification: 2) == nil)
+        let originalRotation = simd_quatf(angle: 0.4, axis: [1,0,0])
+        let delta = simd_quatf(angle: 0.7, axis: [0,1,0])
+        var orientation = originalRotation
+        for _ in 0..<1_000 {
+            orientation = transform.rotate(target: "A", current: orientation, delta: delta)!
+        }
+        precondition(abs(simd_dot(orientation.vector, (delta * originalRotation).normalized.vector)) > 0.99999)
+        transform.endScaling()
+        precondition(transform.target == "A", "Ending scaling must not cancel an active rotation")
+        precondition(transform.rotate(target: "B", current: originalRotation, delta: delta) == nil)
+        transform.endRotation()
+        precondition(!transform.isActive)
+        precondition(transform.scale(target: "B", current: scale, magnification: 10) == SIMD3<Float>(repeating: 3))
+        transform.end()
+        precondition(transform.scale(target: "C", current: scale, magnification: 0.001) == SIMD3<Float>(repeating: 0.25))
+        transform.end()
+        precondition(transform.scale(target: "C", current: scale, magnification: .nan) == nil)
+        precondition(transform.scale(target: "C", current: scale, magnification: 0) == nil)
+        precondition(!transform.isActive, "Invalid events must not acquire a lock")
+        transform.endRotation(); transform.endScaling(); transform.end()
+        precondition(!transform.isActive, "Repeated release/cancellation must be harmless")
+        let floating: SIMD3<Float> = [0.2, 0.5, 0.1]
+        precondition(ObjectSurfaceSnap.position(requested: floating, current: floating, minimumY: 0.1) == floating)
+        print("PASS: scale/rotation baselines; simultaneous ownership; scale limits; rebase; cancellation")
         let trash = ObjectDeleteZone(catalogRows: 5)
         precondition(trash.contains(trash.center), "The Delete center must accept a drop")
         let lastRowY = trash.catalogTopY - 4 * ObjectDeleteZone.rowSpacing

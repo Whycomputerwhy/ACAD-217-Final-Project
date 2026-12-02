@@ -6,6 +6,8 @@ struct ImmersiveView: View {
     @Binding var immersionStyle: ImmersionStyle
     @State private var fusion = FusionController()
     @GestureState private var isDragging = false
+    @GestureState private var isScaling = false
+    @GestureState private var isRotating = false
 
     var body: some View {
         RealityView { content, attachments in
@@ -38,9 +40,29 @@ struct ImmersiveView: View {
                 .onChanged { fusion.drag($0) }
                 .onEnded { fusion.finishDrag($0) }
         )
+        .simultaneousGesture(
+            MagnifyGesture()
+                .targetedToEntity(where: .has(StudioPlacedObject.self))
+                .updating($isScaling) { _, state, _ in state = true }
+                .onChanged { fusion.scaleObject($0) }
+                .onEnded { fusion.scaleObject($0); fusion.finishScaling() }
+        )
+        .simultaneousGesture(
+            RotateGesture3D()
+                .targetedToEntity(where: .has(StudioPlacedObject.self))
+                .updating($isRotating) { _, state, _ in state = true }
+                .onChanged { fusion.rotateObject($0) }
+                .onEnded { fusion.rotateObject($0); fusion.finishRotation() }
+        )
+        .onChange(of: isScaling) { _, active in
+            if !active { fusion.finishScaling() }
+        }
+        .onChange(of: isRotating) { _, active in
+            if !active { fusion.finishRotation() }
+        }
         .onChange(of: isDragging) { _, active in
             // GestureState resets for cancellations too; onEnded alone does not.
-            if !active { fusion.endInteraction() }
+            if !active { fusion.endDrag() }
         }
         .onChange(of: model.viewMode, initial: true) { _, mode in
             fusion.endInteraction()

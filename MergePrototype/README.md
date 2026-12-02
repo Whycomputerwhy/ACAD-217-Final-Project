@@ -4,7 +4,19 @@ Updated: 2026-12-02
 
 visionOS tabletop composition prototype. Twenty bundled USDZ assets in two groups can be arranged on a 0.5 × 0.5 m white grid. Large presents a live 12× copy in the distance with an HDRI or a coexisting Apple environment. **Merge generates a closed union surface, with a pure-white, double-sided material.** Return to Edit restores the original objects. Physical wall thickness and mesh export are not implemented.
 
-## Latest change: basic-shapes catalog
+## Latest change: two-hand model rotation and scale
+
+After dragging a model onto the workbench and releasing it, use the system two-hand pinch gesture on that model: spread/bring hands together to scale; turn the hands to rotate in 3D. This applies to individual unmerged tabletop sources. Return to Edit before manipulating merged originals. Catalog pickup remains the original single targeted pinch drag. No hand-tracking distances or new ManipulationComponent are added.
+
+ImmersiveView adds simultaneous MagnifyGesture and RotateGesture3D recognizers, filtered by StudioPlacedObject. Only released source roots receive that marker; templates, catalog cards, new copies during their first drag, distant Large copies and the Inside mesh do not. Controller ownership rejects a second object while a drag/transform is captured. Scale/rotation each capture their own baseline and use the cumulative system value, avoiding frame-by-frame compounding. Uniform root scale is limited to 0.25–3 (7–84 cm maximum extent for the normalized assets). Rotation deltas are converted into workbench axes before composing with the initial orientation.
+
+Each recognizer has independent GestureState cancellation cleanup. Finishing translation does not cancel an ongoing rotation/scale. Finishing a transform rebases any remaining drag to the current object position. A drag that included a two-hand transform skips its ambiguous final drag-location update and cannot commit Delete; release and make a new ordinary drag to delete. Changing mode, Merge, Undo, Clear and teardown still terminate all captured operations. Live edits continue through the existing Large transform synchronization and mesh snapshot paths.
+
+Table snapping now measures visual bounds in workbench coordinates, including rotation and scale, rather than multiplying an unrotated minimum Y. The 5 cm release rule is unchanged. ObjectSurfaceSnap and ObjectTransformSession are in InteractionSession.swift. Regression checks cover 1,000 cumulative updates without compounding, target ownership, independent releases, cancellation, scale limits and drag rebasing. ObjectTransformChecks uses actual RealityKit bounds at nine scale/rotation combinations under a translated/rotated workbench, checking contact and 5 cm release. MeshBooleanChecks includes rotated/scaled RealityKit source snapshots with a known union volume and checks the edited source transform is preserved.
+
+The interaction regression checks, nine RealityKit snap cases and full twenty-asset Merge suite passed, including the rotated/scaled fixture. Device Release and simulator Debug compilation passed. Standard gesture recognition follows [Apple's transform-gesture sample](https://developer.apple.com/documentation/realitykit/transforming-realitykit-entities-with-gestures). Physical two-hand targeting, release feel and rotation direction still need headset testing; host checks are not a claim of verified headset interaction.
+
+## Basic-shapes catalog
 
 The left catalog now has Objects and Basic shapes pages, each with ten models and the same five-row layout. Pinch-drag horizontally on the catalog header to switch pages (left for shapes, right for objects), or use its arrow buttons. Cards retain their existing one-gesture drag-out behavior. Paging is deliberately restricted to the header so sideways object pickup does not also change pages. Inactive card entities are disabled, including their collision/input targets; changing pages ends any captured drag.
 
@@ -76,7 +88,7 @@ Local optimized macOS RealityKit checks passed for all ten overlapping same-asse
 
 ## Interaction
 
-The left catalog uses individually placed SwiftUI Model3D cards. Each card has one visible RealityKit backing plate and one exact, non-overlapping collision target. The SwiftUI card is display-only; a single targeted system DragGesture owns all catalog and source manipulation. There are no hand-distance thresholds, low-level SpatialEventGesture handlers, invisible estimated grid overlays, or timed re-grab delays.
+The left catalog uses individually placed SwiftUI Model3D cards. Each card has one visible RealityKit backing plate and one exact, non-overlapping collision target. The SwiftUI card is display-only; a single targeted system DragGesture owns catalog pickup and source translation. Separate simultaneous system scale/rotation gestures apply only to released tabletop sources. There are no hand-distance thresholds, low-level SpatialEventGesture handlers, invisible estimated grid overlays, or timed re-grab delays.
 
 The shared drag explicitly uses `handActivationBehavior(.pinch)` for both catalog cards and placed objects. SwiftUI's default `.automatic` also recognizes direct touch-and-drag, which allows an open hand to push/drag nearby objects. Do not revert to automatic activation or restrict input to indirect-only: direct and indirect pinch should both remain available. Gaze hover highlights a target without moving it.
 
@@ -110,8 +122,8 @@ To use System Environment, select Large, choose Background → System Environmen
 
 ## Files
 
-- MergePrototype/ImmersiveView.swift — cards, control attachment, one targeted gesture, GestureState cancellation cleanup.
-- MergePrototype/InteractionSession.swift — framework-independent gesture identity and exclusive target ownership.
+- MergePrototype/ImmersiveView.swift — paged cards, control attachment, filtered drag/scale/rotation gestures and cancellation cleanup.
+- MergePrototype/InteractionSession.swift — catalog definitions, drag identity, transform ownership/baselines and snap math.
 - MergePrototype/FusionController.swift — canonical template loading, fitted collisions, drag transforms, plane placement, full-scale copies, HDRI.
 - MergePrototype/MeshBoolean.swift — value-only geometry snapshots, input repair, bounded exact Boolean union and fallback selection.
 - MergePrototype/VolumeUnion.swift — volumetric union, manifold tetrahedral boundary extraction and geometry-based smooth lighting normals.
@@ -120,7 +132,8 @@ To use System Environment, select Large, choose Background → System Environmen
 - MergePrototype/StudioViewMode.swift — three view modes, scales and Inside availability.
 - MergePrototype/AppModel.swift — observable scene/UI state and edit commands.
 - MergePrototype/MergePrototypeApp.swift — required bootstrap window and mixed/full ImmersiveSpace.
-- Tests/InteractionSessionChecks.swift — repeat-event, target-switch, release, late-load, cancellation, and pickup-offset regression checks.
+- Tests/InteractionSessionChecks.swift — drag/transform ownership, baselines, limits, releases, cancellation, paging and Delete regression checks.
+- Tests/ObjectTransformChecks.swift — rotated/scaled RealityKit bounds and 5 cm table release.
 - Tests/MeshBooleanChecks.swift + run-boolean-checks.sh — macOS geometry, real USDZ, rendering-resource and cancellation checks.
 - Packages/RealityKitContent — retained Reality Composer Pro package.
 - TossGameController.swift — excluded legacy file; do not reactivate.
@@ -134,6 +147,13 @@ Run the framework-independent regression checks from this directory:
 ```sh
 swiftc -o /tmp/merge-session-checks MergePrototype/InteractionSession.swift Tests/InteractionSessionChecks.swift
 /tmp/merge-session-checks
+```
+
+Check snapping against actual RealityKit visual bounds on macOS:
+
+```sh
+swiftc -parse-as-library MergePrototype/InteractionSession.swift Tests/ObjectTransformChecks.swift -o /tmp/merge-transform-checks
+/tmp/merge-transform-checks
 ```
 
 Run geometry checks on macOS 15+ (downloads the pinned Swift package on first use):

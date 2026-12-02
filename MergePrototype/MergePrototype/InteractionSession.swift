@@ -1,4 +1,5 @@
 import Foundation
+import simd
 
 enum ObjectCatalogGroup: Int, CaseIterable, Identifiable {
     case objects, shapes
@@ -58,6 +59,11 @@ struct InteractionSession {
 
     func accepts(_ id: UUID) -> Bool { active?.id == id }
 
+    mutating func rebase() {
+        guard let drag = active else { return }
+        active = Drag(id: drag.id, target: drag.target, start: drag.latest, latest: drag.latest)
+    }
+
     @discardableResult
     mutating func end() -> Drag? {
         defer { active = nil }
@@ -82,5 +88,56 @@ struct ObjectDeleteZone {
     func contains(_ point: SIMD3<Float>) -> Bool {
         let delta = point - center
         return abs(delta.x) <= halfExtents.x && abs(delta.y) <= halfExtents.y && abs(delta.z) <= halfExtents.z
+    }
+}
+
+/// Cumulative system gesture values are always applied to a captured baseline.
+/// Scale and rotation may overlap, but may never own different objects.
+struct ObjectTransformSession {
+    private(set) var target: String?
+    private var startScale: SIMD3<Float>?
+    private var startOrientation: simd_quatf?
+    var isActive: Bool { target != nil }
+
+    mutating func scale(target name: String, current: SIMD3<Float>, magnification: Float) -> SIMD3<Float>? {
+        guard target == nil || target == name,
+              magnification.isFinite, magnification > 0,
+              current.x.isFinite, current.y.isFinite, current.z.isFinite,
+              current.min() > 0 else { return nil }
+        target = name
+        if startScale == nil { startScale = current }
+        let baseline = startScale!
+        let largest = baseline.max()
+        let factor = min(3 / largest, max(0.25 / largest, magnification))
+        return baseline * factor
+    }
+
+    mutating func rotate(target name: String, current: simd_quatf, delta: simd_quatf) -> simd_quatf? {
+        guard target == nil || target == name,
+              current.vector.x.isFinite, current.vector.y.isFinite, current.vector.z.isFinite, current.vector.w.isFinite,
+              delta.vector.x.isFinite, delta.vector.y.isFinite, delta.vector.z.isFinite, delta.vector.w.isFinite,
+              simd_length(current.vector) > 0, simd_length(delta.vector) > 0 else { return nil }
+        target = name
+        if startOrientation == nil { startOrientation = current.normalized }
+        return (delta.normalized * startOrientation!).normalized
+    }
+
+    mutating func endScaling() { startScale = nil; releaseIfFinished() }
+    mutating func endRotation() { startOrientation = nil; releaseIfFinished() }
+    mutating func end() { target = nil; startScale = nil; startOrientation = nil }
+    private mutating func releaseIfFinished() {
+        if startScale == nil && startOrientation == nil { target = nil }
+    }
+}
+
+/// The caller supplies visual bounds measured in workbench coordinates.
+struct ObjectSurfaceSnap {
+    static func position(requested: SIMD3<Float>, current: SIMD3<Float>, minimumY: Float,
+                         surfaceHeight: Float = 0.001, releaseHeight: Float = 0.05) -> SIMD3<Float> {
+        let bottomOffset = minimumY - current.y
+        guard bottomOffset.isFinite, requested.y + bottomOffset <= surfaceHeight + releaseHeight else { return requested }
+        var result = requested
+        result.y = surfaceHeight - bottomOffset
+        return result
     }
 }
