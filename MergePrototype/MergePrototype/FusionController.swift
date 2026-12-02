@@ -18,6 +18,9 @@ final class FusionController {
     private let fullScaleRoot = Entity()
     private let fullScaleComposition = Entity()
     private let fullScaleSky = ModelEntity()
+    private let contactShadowRoot = Entity()
+    private var contactShadowMaterial: UnlitMaterial?
+    private var contactShadows: [ObjectIdentifier: ModelEntity] = [:]
     // Lighting must outlive the full-scale visual root, which is disabled in mixed mode.
     private let environmentLight = Entity()
     private let session = ARKitSession()
@@ -72,15 +75,18 @@ final class FusionController {
         workbench.addChild(paletteRoot)
         fullScaleRoot.addChild(fullScaleComposition)
         fullScaleRoot.addChild(fullScaleSky)
+        fullScaleRoot.addChild(contactShadowRoot)
         fullScaleRoot.position = [0, 0, -3.6]
         fullScaleComposition.position.y = -workSurfaceHeight * fullScaleFactor
         fullScaleRoot.isEnabled = false
         fullScaleSky.name = "HDRISky"
+        fullScaleSky.components.set(GroundingShadowComponent(castsShadow: false, receivesShadow: false))
         fullScaleSky.components.set(ModelSortGroupComponent(group: .planarUIAlwaysBehind, order: -100))
         makeWorkbench()
         content.add(root)
         consumeCommands(model: model)
         startPlaneDetection()
+        Task { @MainActor in await prepareContactShadow() }
         if model.fullScaleView { setFullScale(true) }
 
         // Templates have one canonical size. Two lanes warm the cache; a user
@@ -378,15 +384,25 @@ final class FusionController {
 
     private func rebuildFullScaleComposition() {
         fullScaleComposition.children.forEach { $0.removeFromParent() }
+        contactShadowRoot.children.forEach { $0.removeFromParent() }
+        contactShadows.removeAll()
         fullScaleClones.removeAll()
         guard isFullScale else { return }
         for source in sources {
             let clone = source.clone(recursive: true)
             // Presentation copies must never steal gaze, pinch, or drag input.
             removeRuntimeComponents(from: clone)
+            enableGroundingShadows(on: clone)
             applyFullScaleTransform(from: source, to: clone)
             fullScaleComposition.addChild(clone)
             fullScaleClones[ObjectIdentifier(source)] = clone
+            if let material = contactShadowMaterial {
+                let shadow = ModelEntity(mesh: .generatePlane(width: 1, depth: 1), materials: [material])
+                shadow.name = "ContactShadow"
+                contactShadowRoot.addChild(shadow)
+                contactShadows[ObjectIdentifier(source)] = shadow
+                updateContactShadow(for: source, clone: clone)
+            }
         }
         updateLighting()
     }
@@ -394,6 +410,50 @@ final class FusionController {
     private func syncFullScaleTransform(for source: Entity) {
         guard isFullScale, let clone = fullScaleClones[ObjectIdentifier(source)] else { return }
         applyFullScaleTransform(from: source, to: clone)
+        updateContactShadow(for: source, clone: clone)
+    }
+
+    private func enableGroundingShadows(on entity: Entity) {
+        if entity.components.has(ModelComponent.self) {
+            entity.components.set(GroundingShadowComponent(castsShadow: true, receivesShadow: true))
+        }
+        for child in entity.children { enableGroundingShadows(on: child) }
+    }
+
+    private func updateContactShadow(for source: Entity, clone: Entity) {
+        guard let shadow = contactShadows[ObjectIdentifier(source)] else { return }
+        let bounds = clone.visualBounds(relativeTo: fullScaleRoot)
+        let height = max(0, bounds.min.y)
+        // A panorama has no planar shadow receiver. This soft footprint supplies
+        // a contact cue without covering the HDRI with an opaque floor.
+        let fade = max(0, 1 - height / 1.5)
+        shadow.isEnabled = fade > 0
+        shadow.position = [bounds.center.x, 0.003, bounds.center.z]
+        let spread: Float = 1.12 + height * 0.15
+        shadow.scale = [max(0.18, bounds.extents.x) * spread, 1, max(0.18, bounds.extents.z) * spread]
+        shadow.components.set(OpacityComponent(opacity: fade * fade))
+    }
+
+    private func prepareContactShadow() async {
+        let size = 128
+        guard let context = CGContext(data: nil, width: size, height: size, bitsPerComponent: 8,
+                                      bytesPerRow: size * 4, space: CGColorSpaceCreateDeviceRGB(),
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue),
+              let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(),
+                                        colors: [CGColor(gray: 0, alpha: 0.30), CGColor(gray: 0, alpha: 0.12), CGColor(gray: 0, alpha: 0)] as CFArray,
+                                        locations: [0, 0.42, 1]) else { return }
+        let center = CGPoint(x: size / 2, y: size / 2)
+        context.drawRadialGradient(gradient, startCenter: center, startRadius: 0,
+                                   endCenter: center, endRadius: CGFloat(size / 2), options: [])
+        guard let image = context.makeImage() else { return }
+        do {
+            let texture = try await TextureResource(image: image, options: .init(semantic: .color))
+            var material = UnlitMaterial(texture: texture)
+            material.blending = .transparent(opacity: .init(floatLiteral: 1))
+            material.writesDepth = false
+            contactShadowMaterial = material
+            if isFullScale { rebuildFullScaleComposition() }
+        } catch { print("[MergePrototype] contact shadow texture failed: \(error)") }
     }
 
     private func applyFullScaleTransform(from source: Entity, to clone: Entity) {

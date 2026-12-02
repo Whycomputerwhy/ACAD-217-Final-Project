@@ -30,6 +30,10 @@ HDRI images are copied inside MorningSky.skybox, NightSky.skybox, and NoonGrass.
 
 The IBL source is a separate, enabled entity under the scene root. It is not under the full-scale root that is disabled in mixed mode. Only entities with actual ModelComponents receive explicit HDRI lighting, and only when full-scale mode and a valid HDRI are active. Returning to mixed mode removes those receiver overrides and restores system environment lighting. There is no artificial floor plane covering the panorama.
 
+Full-scale model leaves now carry GroundingShadowComponent. Because the panorama has no local planar floor to receive a contact shadow, each displayed source also gets a non-interactive, transparent radial shadow footprint at floor height. Footprints follow live x/z bounds and fade quadratically as the object rises, disappearing at 1.5 m. These are lightweight visual contact cues, not physically traced shadows or reconstructed HDRI ground. The sky never casts or receives grounding shadows.
+
+The model transform is world-relative, not head-locked: there is no per-frame device/head pose update that repositions the full-scale composition. A future system-environment option can use visionOS 26 mixed immersion with immersiveEnvironmentBehavior(.coexist). That option must hide the custom panorama and remove its lighting overrides; it is not the same as the current full/HDRI mode.
+
 ## Files
 
 - MergePrototype/ImmersiveView.swift — cards, control attachment, one targeted gesture, GestureState cancellation cleanup.
