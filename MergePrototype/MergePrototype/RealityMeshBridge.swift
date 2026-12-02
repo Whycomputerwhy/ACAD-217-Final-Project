@@ -36,4 +36,17 @@ enum RealityMeshBridge {
         entity.name = "MergedSurface"
         return entity
     }
+
+    static func interiorEntity(from mesh: Euclid.Mesh) async throws -> ModelEntity {
+        let entity = try await entity(from: mesh.inverted())
+        var lining = PhysicallyBasedMaterial()
+        lining.baseColor = .init(tint: .white)
+        lining.roughness = .init(floatLiteral: 0.85)
+        lining.faceCulling = .back // Actual inward-facing normals for local interior lights.
+        lining.emissiveColor = .init(color: .white)
+        lining.emissiveIntensity = 0.08
+        entity.model?.materials = [lining]
+        entity.name = "InteriorSurface"
+        return entity
+    }
 }

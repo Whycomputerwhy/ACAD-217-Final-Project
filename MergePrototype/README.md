@@ -4,7 +4,19 @@ Updated: 2026-12-01
 
 visionOS tabletop composition prototype. Ten bundled USDZ assets can be arranged on a 0.5 × 0.5 m white grid. Full-scale view presents a live 12× copy 3.6 m ahead with an HDRI or a coexisting Apple environment. **Merge now generates a closed union surface, with a pure-white, double-sided material.** Return to Edit restores the original objects. Physical wall thickness and mesh export are not implemented.
 
-## Latest change: Merge / Return to Edit
+## Latest change: Normal / Large / Inside slider
+
+The right panel now has a discrete three-position slider in place of the full-scale toggle. Normal shows the original tabletop, Large shows the existing 12× composition 3.6 m ahead, and Inside shows the merged surface at 24×. Inside is locked until Merge completes; its endpoint is dimmed with a short unlock hint. Moving toward a locked endpoint does not change the current mode. Mode changes finish any captured object drag.
+
+Merge now also prepares a separate inward-facing mesh and an InteriorSample off the UI thread. InsideGeometry scans the closed surface, distributes candidate points across its cross-section, and compares exact point-to-triangle clearances to choose an interior location. It does not assume that the bounding-box center lies inside a concave or disconnected form. The chosen point maps to the user's current tracked device position when entering Inside. WorldTrackingProvider runs alongside plane detection; denying plane sensing does not disable device tracking. If device tracking is unavailable (including unsupported simulator configurations), placement falls back to [0, 1.6, 0].
+
+Inside captures the entry pose once, translates the 24× model around that point, and leaves it fixed while the user turns or walks. This translates the virtual object, not the physical user or a continuously moving camera. The original workbench and its menus keep their world transforms. A compact duplicate slider and Return to Edit control appear near the entry viewpoint; their distance and scale are limited by the available interior clearance so the exit controls remain inside the shell. Return to Edit from Inside restores Normal before releasing the merged resources. Switching to Large preserves the merged surface and returns to the original distant presentation.
+
+Inside uses full immersion, a dark neutral backdrop, an inward-wound white rough material, three local non-shadowing point lights, and a small emissive fill (0.08) for readable recesses. Light offsets/intensity scale with available clearance. No physical thickness is added. HDRI/system background selection is retained for Large but disabled during Inside; pending HDRI loads and explicit receiver overrides are removed. Leaving Inside disables its lighting/backdrop/controls and restores the selected Large background when appropriate. Narrow original shapes can still have narrow interiors at the fixed 24× scale.
+
+The extended optimized macOS checks passed for actual containment, inward material creation, and all ten same-asset pairs plus a mixed composition. Concave/disconnected fixtures check that the entry point avoids an empty bounding-box center, and placement checks map the chosen point to an arbitrary eye position. Device-pose behavior, interior appearance, UI visibility and comfort still require simulator/headset observation; compilation and mesh tests do not establish these visual outcomes.
+
+## Merge / Return to Edit
 
 Place at least two objects, then choose Merge on the right panel. Geometry is captured in workbench coordinates, including nested entity normalization and MeshResource instance transforms. Expensive work runs in a detached task. A small progress indicator and Cancel Merge replace the button while processing. Catalog input and individual editing are disabled until cancellation or Return to Edit. The original objects remain visible during processing and are hidden only after a valid result is ready.
 
@@ -26,7 +38,7 @@ Dragging a card starts one InteractionSession. It requests at most one clone for
 
 Releasing or cancelling clears the session. A model that finishes loading after its creating gesture has ended is discarded rather than appearing unexpectedly. Existing objects preserve their original grab offset. Their visual bottoms snap within 5 cm of the grid. Changing immersion mode, clearing, undoing, or leaving the view also ends the current interaction.
 
-The right SwiftUI panel contains Merge / Return to Edit, Make White, Undo (delete last), Clear, and Full-scale view. Its Background menu offers System Environment (visionOS 26+) alongside Morning / Night / Grass HDRI. It remains beside the grid.
+The right SwiftUI panel contains the Normal / Large / Inside slider, Merge / Return to Edit, Make White, Undo (delete last), and Clear. Its Background menu offers System Environment (visionOS 26+) alongside Morning / Night / Grass HDRI for Large. It remains beside the grid.
 
 ## Assets and collisions
 
@@ -48,7 +60,7 @@ The model transform is world-relative, not head-locked: there is no per-frame de
 
 System Environment uses mixed immersion with immersiveEnvironmentBehavior(.coexist) on visionOS 26+. Full-scale models and the editor stay at the same scene transforms while Apple's user-selected environment remains visible. This mode hides the custom panorama and approximate shadow footprints, cancels pending HDRI loads, and removes custom IBL and receiver overrides. Native grounding shadows remain enabled. Returning to an HDRI selects full immersion and restores that HDRI from the cache. The system option is omitted on older visionOS versions.
 
-To use System Environment, enable Full-scale view, choose Background → System Environment, and select an Apple environment through Home View → Environments if none is active. Adjust immersion using the Digital Crown. The app requests coexistence; it does not programmatically select or download a particular Apple scene. Without an active system environment, mixed immersion shows passthrough. Apple may decline the coexistence preference. The normal editor also permits a user-selected system environment to coexist while in mixed mode.
+To use System Environment, select Large, choose Background → System Environment, and select an Apple environment through Home View → Environments if none is active. Adjust immersion using the Digital Crown. The app requests coexistence; it does not programmatically select or download a particular Apple scene. Without an active system environment, mixed immersion shows passthrough. Apple may decline the coexistence preference. The normal editor also permits a user-selected system environment to coexist while in mixed mode.
 
 ## Files
 
@@ -58,6 +70,8 @@ To use System Environment, enable Full-scale view, choose Background → System 
 - MergePrototype/MeshBoolean.swift — value-only geometry snapshots, input repair, bounded exact Boolean union and fallback selection.
 - MergePrototype/VolumeUnion.swift — volumetric union fallback and shared surface-net boundary.
 - MergePrototype/RealityMeshBridge.swift — nested RealityKit mesh extraction, white double-sided result creation.
+- MergePrototype/InsideGeometry.swift — interior-point sampling, clearance estimation, entry translation and merged geometry metadata.
+- MergePrototype/StudioViewMode.swift — three view modes, scales and Inside availability.
 - MergePrototype/AppModel.swift — observable scene/UI state and edit commands.
 - MergePrototype/MergePrototypeApp.swift — required bootstrap window and mixed/full ImmersiveSpace.
 - Tests/InteractionSessionChecks.swift — repeat-event, target-switch, release, late-load, cancellation, and pickup-offset regression checks.
@@ -84,9 +98,11 @@ bash Tests/run-boolean-checks.sh
 
 These check exact overlapping/identical/touching unions, reversed winding, reconstructed volume and surface area, removal of contained surfaces, separated components, all ten actual RealityKit USDZ pairs, a mixed ten-model union, double-sided material setup, preservation of imported transforms, and cancellation.
 
-The final standalone checks passed in both Release and Debug. The final app also compiled for visionOS device and simulator in Release; Debug builds were compiled during implementation. Existing InteractionSession regression checks passed unchanged.
+The current suite additionally checks Inside unlock behavior, 24× versus 12× scale, concave/disconnected entry points, device-relative placement math, independent ray containment against all merged asset pairs, and inward lighting material settings. It was run in Release for this update. The earlier Merge-only suite passed Debug as recorded below.
 
-In a Debug build, launch with --verify-studio to run bundled-resource checks in the simulator. It checks all ten normalized USDZ templates, reports clone timings, loads all three HDRI lighting resources, checks IBL receiver wiring, ensures full-scale copies cannot receive input, and verifies lighting overrides are removed in mixed mode. It also exercises Merge, Return to Edit, cancellation, original-transform restoration, and full-scale presentation switching. Results are printed with [StudioChecks]. This simulator-only diagnostic path is available but has not been executed for this change; the standalone macOS geometry checks have been executed.
+For this Inside update, the extended standalone suite passed Release, and the final app compiled for visionOS device in Release and simulator in Debug. Existing InteractionSession regression checks passed unchanged. The earlier Merge-only suite had also passed Release and Debug, with device/simulator Release builds verified at that point.
+
+In a Debug build, launch with --verify-studio to run bundled-resource checks in the simulator. It checks all ten normalized USDZ templates, reports clone timings, loads all three HDRI lighting resources, checks IBL receiver wiring, ensures full-scale copies cannot receive input, and verifies lighting overrides are removed in mixed mode. It also exercises Merge, Return to Edit, cancellation, original-transform restoration, Large/Inside mutual exclusion, Inside scale/lights/controls, workbench placement preservation, and return from Inside to Normal. Results are printed with [StudioChecks]. This simulator-only diagnostic path is available but has not been executed for this change; the standalone macOS geometry checks have been executed.
 
 These checks verify state and resource correctness. They do not substitute for headset pinch/release testing. Do not describe a successful compilation as proof that interaction feels correct.
 

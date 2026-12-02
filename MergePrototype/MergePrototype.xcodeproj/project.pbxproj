@@ -30,6 +30,8 @@
 		100000000000000000000024 /* RealityMeshBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000024; };
 		100000000000000000000025 /* Euclid in Frameworks */ = {isa = PBXBuildFile; productRef = 900000000000000000000002; };
 		100000000000000000000026 /* VolumeUnion.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000026; };
+		100000000000000000000027 /* StudioViewMode.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000027; };
+		100000000000000000000028 /* InsideGeometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000028; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -58,6 +60,8 @@
 		200000000000000000000023 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeshBoolean.swift; sourceTree = "<group>"; };
 		200000000000000000000024 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RealityMeshBridge.swift; sourceTree = "<group>"; };
 		200000000000000000000026 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VolumeUnion.swift; sourceTree = "<group>"; };
+		200000000000000000000027 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StudioViewMode.swift; sourceTree = "<group>"; };
+		200000000000000000000028 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InsideGeometry.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -88,6 +92,8 @@
 				200000000000000000000008 /* FusionController.swift */,
 				200000000000000000000022 /* InteractionSession.swift */,
 				200000000000000000000026 /* VolumeUnion.swift */,
+				200000000000000000000028 /* InsideGeometry.swift */,
+				200000000000000000000027 /* StudioViewMode.swift */,
 				200000000000000000000024 /* RealityMeshBridge.swift */,
 				200000000000000000000023 /* MeshBoolean.swift */,
 				200000000000000000000009 /* apple.usdz */,
@@ -175,6 +181,8 @@
 				100000000000000000000007,
 				100000000000000000000022,
 				100000000000000000000026,
+				100000000000000000000028,
+				100000000000000000000027,
 				100000000000000000000024,
 				100000000000000000000023,
 			);

@@ -61,10 +61,15 @@ final class AppModel {
     var mergeError: String?
     var addAssetToken = 0
     var assetToAdd = "apple"
-    var fullScaleView = false
+    var viewMode: StudioViewMode = .normal
     var scaledBackground: ScaledBackground = .morning
     var inspectionEnabled = false
     var fusionCount = 0
+
+    func selectViewMode(_ mode: StudioViewMode) {
+        guard mode.isAvailable(hasMergedSurface: mergeState == .merged) else { return }
+        viewMode = mode
+    }
 
     func addAsset(_ asset: String) {
         assetToAdd = asset

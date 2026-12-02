@@ -1,6 +1,7 @@
 import Euclid
 import Foundation
 import RealityKit
+import simd
 
 @main
 struct MeshBooleanChecks {
@@ -10,7 +11,33 @@ struct MeshBooleanChecks {
     }
 
     @MainActor static func main() async throws {
+        let model = AppModel()
+        model.selectViewMode(.inside)
+        check("Inside requires a completed merge", model.viewMode == .normal)
+        model.selectViewMode(.large)
+        model.mergeState = .processing
+        model.selectViewMode(.inside)
+        check("processing cannot enter Inside", model.viewMode == .large)
+        model.mergeState = .merged
+        model.selectViewMode(.inside)
+        check("merged model unlocks Inside", model.viewMode == .inside)
+        check("Inside is twice Large", StudioViewMode.inside.scaleFactor == StudioViewMode.large.scaleFactor * 2)
         let cube = Euclid.Mesh.cube(size: 1)
+        let sample = try InsideGeometry.sample(cube)
+        check("cube interior has clearance", sample.clearance > 0.45)
+        let eye = SIMD3<Float>(1.2, 1.65, -0.8)
+        let translation = sample.translation(placingAt: eye, scale: StudioViewMode.inside.scaleFactor)
+        check("chosen interior maps to current eyes", simd_length(sample.point * StudioViewMode.inside.scaleFactor + translation - eye) < 1e-5)
+        let separatedCubes = Euclid.Mesh.merge([cube.translated(by: Vector(-2, 0, 0)), cube.translated(by: Vector(2, 0, 0))])
+        let separateSample = try InsideGeometry.sample(separatedCubes)
+        check("disconnected union does not place eyes in center gap", abs(separateSample.point.x) > 1.5 && separateSample.clearance > 0.45)
+        let concave = try MeshBoolean.unionMeshes([
+            cube.scaled(by: Vector(1, 3, 1)).translated(by: Vector(-1.5, 0, 0)),
+            cube.scaled(by: Vector(1, 3, 1)).translated(by: Vector(1.5, 0, 0)),
+            cube.scaled(by: Vector(4, 1, 1)).translated(by: Vector(0, -1, 0))
+        ])
+        let concaveSample = try InsideGeometry.sample(concave)
+        check("concave union avoids empty bounding-box center", abs(concaveSample.point.x) > 1 || concaveSample.point.y < -0.5)
         let shifted = cube.translated(by: Vector(0.5, 0, 0))
         let union = try MeshBoolean.unionMeshes([cube, shifted])
         check("exact union volume", abs(union.signedVolume - 1.5) < 1e-6)
@@ -57,11 +84,19 @@ struct MeshBooleanChecks {
             let white = rendered.model!.materials[0] as! PhysicallyBasedMaterial
             check("\(asset) double-sided white render", white.faceCulling == .none && rendered.model!.materials.count == 1)
             check("\(asset) original untouched", source.transform == originalTransform)
+            let interior = try await Task.detached { try InsideGeometry.sample(mesh) }.value
+            check("\(asset) eyes inside merged boundary", contains(interior.point, in: mesh))
+            check("\(asset) interior clearance", interior.clearance > 0)
+            let lining = try await RealityMeshBridge.interiorEntity(from: mesh)
+            let interiorWhite = lining.model!.materials[0] as! PhysicallyBasedMaterial
+            check("\(asset) inward lit material", interiorWhite.faceCulling == .back && interiorWhite.emissiveIntensity > 0)
             FileHandle.standardOutput.write(Data(("TIME \(asset): \(started.duration(to: .now)); polygons=\(mesh.polygons.count)\n").utf8))
             wrapper.removeFromParent()
         }
         let all = try await Task.detached { [mixed] in try MeshBoolean.union(mixed) }.value
         check("all ten different assets together", all.isWatertight && !all.isEmpty)
+        let mixedInterior = try await Task.detached { try InsideGeometry.sample(all) }.value
+        check("mixed model interior", contains(mixedInterior.point, in: all))
         let cancelled = Task.detached { [mixed] in try MeshBoolean.union(mixed) }
         cancelled.cancel()
         do {
@@ -69,5 +104,27 @@ struct MeshBooleanChecks {
             preconditionFailure("Cancelled work must not produce a result")
         } catch is CancellationError { check("cancellation", true) }
         check("ALL BOOLEAN CHECKS", true)
+    }
+
+    /// Independent oblique-ray parity check; deduplicate shared-edge intersections.
+    static func contains(_ point: SIMD3<Float>, in mesh: Euclid.Mesh) -> Bool {
+        let p = SIMD3<Double>(point)
+        let direction = simd_normalize(SIMD3<Double>(1, 0.217, 0.139))
+        var hits: [Double] = []
+        for face in mesh.triangulate().polygons {
+            let vertices = face.vertices.map { SIMD3<Double>($0.position.x, $0.position.y, $0.position.z) }
+            let edge1 = vertices[1] - vertices[0], edge2 = vertices[2] - vertices[0]
+            let h = simd_cross(direction, edge2), a = simd_dot(edge1, h)
+            if abs(a) < 1e-12 { continue }
+            let s = p - vertices[0], u = simd_dot(s, h) / a
+            if u < 0 || u > 1 { continue }
+            let q = simd_cross(s, edge1), v = simd_dot(direction, q) / a
+            if v < 0 || u + v > 1 { continue }
+            let t = simd_dot(edge2, q) / a
+            if t > 1e-8 { hits.append(t) }
+        }
+        let sorted = hits.sorted()
+        let unique = sorted.enumerated().filter { i, value in i == 0 || value - sorted[i - 1] > 1e-7 }
+        return !unique.count.isMultiple(of: 2)
     }
 }

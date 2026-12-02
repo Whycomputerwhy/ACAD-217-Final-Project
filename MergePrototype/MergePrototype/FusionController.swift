@@ -1,6 +1,7 @@
 import ARKit
 import Euclid
 import ImageIO
+import QuartzCore
 import RealityKit
 import SwiftUI
 
@@ -12,13 +13,21 @@ final class FusionController {
     static let availableAssets = ["apple", "elephant", "crate", "chair", "table", "clock", "candlestick", "ukulele", "eraser", "pen"]
     private let workSurfaceHeight: Float = 0.001
     private let snapReleaseHeight: Float = 0.05
-    private let fullScaleFactor: Float = 12
+    private let fullScaleFactor = StudioViewMode.large.scaleFactor
     private let root = Entity()
     private let workbench = Entity()
     private let paletteRoot = Entity()
     private let fullScaleRoot = Entity()
     private let fullScaleComposition = Entity()
     private let fullScaleSky = ModelEntity()
+    private let insideRoot = Entity()
+    private let insideLightingRoot = Entity()
+    private let insidePaletteRoot = Entity()
+    private let insideSky = ModelEntity()
+    private var insidePaletteAttached = false
+    private var interiorEntity: Entity?
+    private var interiorSample: InteriorSample?
+    private var presentationMode: StudioViewMode = .normal
     private let contactShadowRoot = Entity()
     private var contactShadowMaterial: UnlitMaterial?
     private var contactShadows: [ObjectIdentifier: ModelEntity] = [:]
@@ -26,11 +35,12 @@ final class FusionController {
     private let environmentLight = Entity()
     private let session = ARKitSession()
     private let planeProvider = PlaneDetectionProvider(alignments: [.horizontal])
+    private let worldProvider = WorldTrackingProvider()
 
     private var sources: [Entity] = []
     private var mergedEntity: Entity?
     private var mergeTask: Task<Void, Never>?
-    private var mergeWorker: Task<Euclid.Mesh, Error>?
+    private var mergeWorker: Task<MergedGeometry, Error>?
     private var mergeRequest = UUID()
     private var lastMerge = 0
     private var lastReturnToEdit = 0
@@ -80,6 +90,17 @@ final class FusionController {
         root.addChild(workbench)
         root.addChild(fullScaleRoot)
         root.addChild(environmentLight)
+        root.addChild(insideRoot)
+        root.addChild(insideLightingRoot)
+        root.addChild(insidePaletteRoot)
+        root.addChild(insideSky)
+        insideRoot.isEnabled = false
+        insideLightingRoot.isEnabled = false
+        insidePaletteRoot.isEnabled = false
+        insideSky.isEnabled = false
+        var insideBackground = UnlitMaterial(color: .init(white: 0.035, alpha: 1))
+        insideBackground.faceCulling = .front
+        insideSky.model = ModelComponent(mesh: .generateSphere(radius: 60), materials: [insideBackground])
         workbench.addChild(paletteRoot)
         fullScaleRoot.addChild(fullScaleComposition)
         fullScaleRoot.addChild(fullScaleSky)
@@ -95,7 +116,7 @@ final class FusionController {
         consumeCommands(model: model)
         startPlaneDetection()
         Task { @MainActor in await prepareContactShadow() }
-        if model.fullScaleView { setFullScale(true) }
+        setViewMode(model.viewMode)
 
         // Templates have one canonical size. Two lanes warm the cache; a user
         // request for an in-flight model shares that same task.
@@ -128,6 +149,13 @@ final class FusionController {
         attachment.position = [0.34, 0.18, 0.06]
         attachment.scale = SIMD3(repeating: 0.48)
         paletteRoot.addChild(attachment)
+    }
+
+    func attachInsidePalette(_ attachment: Entity?) {
+        guard let attachment, !insidePaletteAttached else { return }
+        insidePaletteAttached = true
+        attachment.scale = SIMD3(repeating: 0.7)
+        insidePaletteRoot.addChild(attachment)
     }
 
     func attachCatalogCard(_ attachment: Entity?, asset: String, index: Int) {
@@ -355,15 +383,24 @@ final class FusionController {
         setEditorInputEnabled(false)
         do {
             let snapshot = try sources.map { try RealityMeshBridge.snapshot($0, relativeTo: workbench) }
-            let worker = Task.detached(priority: .userInitiated) { try MeshBoolean.union(snapshot) }
+            let worker = Task.detached(priority: .userInitiated) {
+                let mesh = try MeshBoolean.union(snapshot)
+                return MergedGeometry(mesh: mesh, interior: try InsideGeometry.sample(mesh))
+            }
             mergeWorker = worker
             mergeTask = Task { @MainActor [weak self] in
                 do {
-                    let mesh = try await worker.value
+                    let geometry = try await worker.value
                     try Task.checkCancellation()
-                    let entity = try await RealityMeshBridge.entity(from: mesh)
+                    let entity = try await RealityMeshBridge.entity(from: geometry.mesh)
+                    try Task.checkCancellation()
+                    let lining = try await RealityMeshBridge.interiorEntity(from: geometry.mesh)
                     guard let self, self.mergeRequest == request, !Task.isCancelled else { return }
                     self.mergedEntity = entity
+                    self.interiorSample = geometry.interior
+                    self.interiorEntity = lining
+                    lining.scale = SIMD3(repeating: StudioViewMode.inside.scaleFactor)
+                    self.insideRoot.addChild(lining)
                     self.workbench.addChild(entity)
                     self.sources.forEach { $0.isEnabled = false }
                     model.mergeState = .merged
@@ -384,6 +421,10 @@ final class FusionController {
     }
 
     private func returnToEditing() {
+        if presentationMode == .inside {
+            appModel?.viewMode = .normal
+            setViewMode(.normal)
+        }
         mergeRequest = UUID()
         mergeWorker?.cancel()
         mergeTask?.cancel()
@@ -391,6 +432,9 @@ final class FusionController {
         mergeTask = nil
         mergedEntity?.removeFromParent()
         mergedEntity = nil
+        interiorEntity?.removeFromParent()
+        interiorEntity = nil
+        interiorSample = nil
         sources.forEach { $0.isEnabled = true }
         appModel?.mergeState = .editing
         setEditorInputEnabled(true)
@@ -460,15 +504,47 @@ final class FusionController {
         if model.phase != phase { model.phase = phase }
     }
 
-    func setFullScale(_ enabled: Bool) {
-        guard configured, enabled != isFullScale else { return }
+    func setViewMode(_ mode: StudioViewMode) {
+        guard configured, mode != presentationMode else { return }
+        guard mode != .inside || (interiorEntity != nil && interiorSample != nil) else { return }
         endInteraction()
-        isFullScale = enabled
-        fullScaleRoot.isEnabled = enabled
-        if enabled {
-            rebuildFullScaleComposition()
-        }
+        presentationMode = mode
+        isFullScale = mode == .large
+        fullScaleRoot.isEnabled = isFullScale
+        insideRoot.isEnabled = mode == .inside
+        insideLightingRoot.isEnabled = mode == .inside
+        insidePaletteRoot.isEnabled = mode == .inside
+        insideSky.isEnabled = mode == .inside
+        if mode == .inside { positionInsideView() }
+        rebuildFullScaleComposition()
         configureBackground(appModel?.scaledBackground ?? .morning)
+    }
+
+    private func positionInsideView() {
+        guard let sample = interiorSample else { return }
+        let device = worldProvider.state == .running ? worldProvider.queryDeviceAnchor(atTimestamp: CACurrentMediaTime()) : nil
+        let pose = device?.isTracked == true ? device?.originFromAnchorTransform : nil
+        let eye = pose.map { SIMD3<Float>($0.columns.3.x, $0.columns.3.y, $0.columns.3.z) } ?? [0, 1.6, 0]
+        insideRoot.position = sample.translation(placingAt: eye, scale: StudioViewMode.inside.scaleFactor)
+        insideSky.position = eye
+        // Capture the pose only on entry. Turning/walking never moves the model.
+        var forward = pose.map { -SIMD3<Float>($0.columns.2.x, 0, $0.columns.2.z) } ?? [0, 0, -1]
+        forward = simd_length_squared(forward) > 0.001 ? simd_normalize(forward) : [0, 0, -1]
+        let clearance = sample.clearance * StudioViewMode.inside.scaleFactor
+        let menuDistance = min(0.55, clearance * 0.65)
+        insidePaletteRoot.scale = SIMD3(repeating: menuDistance / 0.55)
+        insidePaletteRoot.position = eye + forward * menuDistance + [0, -menuDistance * 0.2, 0]
+        insidePaletteRoot.orientation = simd_quatf(from: [0, 0, 1], to: -forward)
+        insideLightingRoot.position = eye
+        insideLightingRoot.children.forEach { $0.removeFromParent() }
+        let spread = min(0.6, max(0.025, clearance * 0.25))
+        let intensity = min(20_000, max(50, 1_200 * clearance * clearance))
+        for (offset, strength) in [(SIMD3<Float>(0, 0.5, 0.3), Float(1)), ([-0.6, -0.2, 0.2], 0.35), ([0.4, 0.2, -0.5], 0.18)] {
+            let light = Entity()
+            light.position = offset * spread
+            light.components.set(PointLightComponent(color: .white, intensity: intensity * strength, attenuationRadius: 100))
+            insideLightingRoot.addChild(light)
+        }
     }
 
     private func configureBackground(_ background: AppModel.ScaledBackground) {
@@ -623,16 +699,23 @@ final class FusionController {
     }
 
     private func startPlaneDetection() {
-        guard PlaneDetectionProvider.isSupported else { return }
         planeTask = Task { @MainActor in
-            let authorization = await session.requestAuthorization(for: PlaneDetectionProvider.requiredAuthorizations)
-            guard authorization[.worldSensing] == .allowed else { return }
+            var providers: [any DataProvider] = []
+            if WorldTrackingProvider.isSupported { providers.append(worldProvider) }
+            var detectPlanes = false
+            if PlaneDetectionProvider.isSupported {
+                let authorization = await session.requestAuthorization(for: PlaneDetectionProvider.requiredAuthorizations)
+                detectPlanes = authorization[.worldSensing] == .allowed
+                if detectPlanes { providers.append(planeProvider) }
+            }
+            guard !providers.isEmpty else { return }
             do {
-                try await session.run([planeProvider])
+                try await session.run(providers)
+                guard detectPlanes else { return }
                 for await update in planeProvider.anchorUpdates {
                     guard !Task.isCancelled else { return }
                     guard update.event != .removed, update.anchor.classification == .table,
-                          !isFullScale, !placementLocked, interaction.active == nil, sources.isEmpty else { continue }
+                          presentationMode == .normal, !placementLocked, interaction.active == nil, sources.isEmpty else { continue }
                     let plane = update.anchor.originFromAnchorTransform.columns.3
                     workbench.transform = Transform(translation: [plane.x, plane.y + 0.002, plane.z - 0.10])
                     placementLocked = true
@@ -676,7 +759,7 @@ final class FusionController {
             sample.position = snappedPosition(for: sample, requested: [0, 0, 0])
             sources.append(sample)
             enableInput(on: sample)
-            setFullScale(true)
+            setViewMode(.large)
             for hdri in AppModel.HDRI.allCases {
                 loadHDRI(hdri)
                 await environmentTask?.value
@@ -686,7 +769,7 @@ final class FusionController {
                 precondition(!hasInput(in: fullScaleComposition), "Full-scale copies must never capture gestures")
                 print("[StudioChecks] HDRI \(hdri.resourceName): sky + lighting + model receiver PASS")
             }
-            setFullScale(false)
+            setViewMode(.normal)
             precondition(!hasReceiver(in: sample), "Mixed mode must restore default lighting")
             let second = value.clone(recursive: true)
             second.position = sample.position + [0.10, 0, 0]
@@ -699,19 +782,28 @@ final class FusionController {
             await mergeTask?.value
             precondition(appModel?.mergeState == .merged, appModel?.mergeError ?? "Merge failed")
             precondition(mergedEntity != nil && sources.allSatisfy { !$0.isEnabled }, "Originals must be hidden")
-            setFullScale(true)
+            setViewMode(.large)
             precondition(fullScaleComposition.children.count == 1, "Full-scale must show the merged result")
             precondition(!hasInput(in: fullScaleComposition), "Merged presentation must not capture input")
+            let workbenchTransform = workbench.transform
+            setViewMode(.inside)
+            precondition(insideRoot.isEnabled && !fullScaleRoot.isEnabled, "Inside must replace the distant copy")
+            precondition(interiorEntity?.scale == SIMD3(repeating: StudioViewMode.large.scaleFactor * 2), "Inside must be twice Large")
+            precondition(insideLightingRoot.children.count == 3 && insidePaletteRoot.isEnabled, "Inside needs lights and an exit control")
+            precondition(workbench.transform == workbenchTransform, "Inside must preserve the original workbench placement")
+            precondition(!hasInput(in: insideRoot), "Interior geometry must not capture input")
             returnToEditing()
             precondition(sources.map(\.transform) == transforms && sources.allSatisfy(\.isEnabled), "Return must preserve the originals")
-            precondition(fullScaleComposition.children.count == 2, "Return must restore editable full-scale copies")
+            precondition(presentationMode == .normal && !insideRoot.isEnabled, "Return from Inside must restore Normal")
+            setViewMode(.large)
+            precondition(fullScaleComposition.children.count == 2, "Large must restore editable full-scale copies")
             beginMerge()
             let cancelledTask = mergeTask
             returnToEditing()
             await cancelledTask?.value
             precondition(mergedEntity == nil && appModel?.mergeState == .editing, "Cancelled results must not reappear")
             precondition(sources.allSatisfy { $0.components[InputTargetComponent.self]?.isEnabled == true }, "Input must be restored")
-            setFullScale(false)
+            setViewMode(.normal)
             print("[StudioChecks] MERGE / RETURN / CANCEL / FULL-SCALE CHECKS PASSED")
             clearSources()
         }

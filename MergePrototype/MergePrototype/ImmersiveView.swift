@@ -26,6 +26,14 @@ struct ImmersiveView: View {
                 }
             }
             Attachment(id: "editPalette") { EditPalette(model: model) }
+            Attachment(id: "insidePalette") {
+                VStack(spacing: 12) {
+                    ViewModeSlider(model: model)
+                    Button("Return to Edit") { model.returnToEditToken += 1 }
+                        .buttonStyle(.bordered)
+                }
+                .padding(16).frame(width: 290).glassBackgroundEffect()
+            }
         }
         .gesture(
             DragGesture(minimumDistance: 2)
@@ -41,10 +49,10 @@ struct ImmersiveView: View {
             // GestureState resets for cancellations too; onEnded alone does not.
             if !active { fusion.endInteraction() }
         }
-        .onChange(of: model.fullScaleView, initial: true) { _, enabled in
+        .onChange(of: model.viewMode, initial: true) { _, mode in
             fusion.endInteraction()
             updateImmersionStyle()
-            fusion.setFullScale(enabled)
+            fusion.setViewMode(mode)
         }
         .onChange(of: model.scaledBackground) { _, _ in
             fusion.endInteraction()
@@ -59,12 +67,13 @@ struct ImmersiveView: View {
     private func updateImmersionStyle() {
         // The system updates the camera/viewpoint as the user moves. Keep the
         // composition world-fixed so walking around reveals different sides.
-        immersionStyle = model.fullScaleView && model.scaledBackground.hdri != nil ? .full : .mixed
+        immersionStyle = model.viewMode == .inside || (model.viewMode == .large && model.scaledBackground.hdri != nil) ? .full : .mixed
     }
 
     private func attachPanels(_ attachments: RealityViewAttachments) {
         fusion.attachHeader(attachments.entity(for: "objectHeader"))
         fusion.attachEditPalette(attachments.entity(for: "editPalette"))
+        fusion.attachInsidePalette(attachments.entity(for: "insidePalette"))
         for (index, asset) in FusionController.availableAssets.enumerated() {
             fusion.attachCatalogCard(attachments.entity(for: asset), asset: asset, index: index)
         }
@@ -95,7 +104,7 @@ private struct EditPalette: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("EDIT").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-            Toggle("Full-scale view", isOn: $model.fullScaleView)
+            ViewModeSlider(model: model)
             Picker("Background", selection: $model.scaledBackground) {
                 if #available(visionOS 26.0, *) {
                     Text("System Environment").tag(AppModel.ScaledBackground.system)
@@ -104,7 +113,7 @@ private struct EditPalette: View {
                 Text("Night HDRI").tag(AppModel.ScaledBackground.night)
                 Text("Grass HDRI").tag(AppModel.ScaledBackground.grass)
             }
-            .pickerStyle(.menu)
+            .pickerStyle(.menu).disabled(model.viewMode == .inside)
             if model.mergeState == .editing {
                 Button("Merge") { model.mergeToken += 1 }
                     .disabled(model.objectCount < 2)
@@ -129,5 +138,39 @@ private struct EditPalette: View {
         )) {
             Button("OK") { model.mergeError = nil }
         } message: { Text(model.mergeError ?? "") }
+    }
+}
+
+private struct ViewModeSlider: View {
+    @Bindable var model: AppModel
+    @State private var sliderPosition = 0.0
+
+    var body: some View {
+        VStack(spacing: 4) {
+            Slider(value: $sliderPosition, in: 0...2, step: 1) {
+                Text("View mode")
+            } onEditingChanged: { editing in
+                // A locked Inside stop must not leave the thumb showing a mode
+                // that the controller did not enter.
+                if !editing { sliderPosition = Double(model.viewMode.rawValue) }
+            }
+            .onChange(of: sliderPosition) { _, value in
+                model.selectViewMode(StudioViewMode(rawValue: Int(value.rounded())) ?? .normal)
+            }
+            .onChange(of: model.viewMode, initial: true) { _, mode in sliderPosition = Double(mode.rawValue) }
+            .accessibilityValue(model.viewMode.title)
+            .disabled(model.mergeState == .processing)
+            HStack {
+                ForEach(StudioViewMode.allCases) { mode in
+                    Text(mode.title).font(.caption)
+                        .foregroundStyle(model.viewMode == mode ? .primary : .secondary)
+                        .opacity(mode.isAvailable(hasMergedSurface: model.mergeState == .merged) ? 1 : 0.35)
+                        .frame(maxWidth: .infinity)
+                }
+            }
+            if model.mergeState != .merged {
+                Text("Merge to unlock Inside").font(.caption2).foregroundStyle(.secondary)
+            }
+        }
     }
 }
