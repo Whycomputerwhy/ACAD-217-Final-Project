@@ -4,11 +4,17 @@ Updated: 2026-12-02
 
 visionOS tabletop composition prototype. Ten bundled USDZ assets can be arranged on a 0.5 × 0.5 m white grid. Large presents a live 12× copy in the distance with an HDRI or a coexisting Apple environment. **Merge generates a closed union surface, with a pure-white, double-sided material.** Return to Edit restores the original objects. Physical wall thickness and mesh export are not implemented.
 
-## Latest fix: no duplicate Inside menu; one merged presentation
+## Latest fix: remove stale objects from the distant Boolean presentation
+
+RealityKit's Entity.ChildCollection is live. Calling children.forEach { $0.removeFromParent() } while iterating skips children: a standalone reproduction with two originals left one attached. The old rebuild could therefore display the Boolean result alongside leftover original copies. Large now clears the composition and shadow collections with children.removeAll() before adding the selected objects. After Merge the selected set contains only the Boolean result. Repeated Inside entry uses the same whole-collection clearing for its lights, avoiding accumulated lights.
+
+The mistaken tabletop-hiding change has been reverted: the merged tabletop preview remains visible in Large as well as Normal/Inside. The distant Large composition alone switches from original copies to the single merged result. Return to Edit still restores the source objects. Tests/PresentationCleanupChecks.swift exercises 40 replacements across 2/3/5/10 source objects, verifies every old parent is detached, and checks shadow/light cleanup. Run with `swiftc -parse-as-library Tests/PresentationCleanupChecks.swift -o /tmp/presentation-cleanup-checks` and execute that binary.
+
+## No duplicate Inside menu
 
 Inside no longer creates an additional menu attachment, menu entity or near-eye panel. The existing workbench controls retain their original transforms; no new window is opened on entry. Inside lighting and geometry are unchanged.
 
-After Merge, the miniature merged entity is visible only in Normal. Large hides both the original source objects and the merged tabletop preview, leaving the distant presentation visible. Inside likewise hides the miniature. Returning to Normal restores the merged tabletop preview; Return to Edit restores the editable source entities. Display clones explicitly enable their roots so hiding the tabletop source does not accidentally hide a rebuilt Large copy. This also covers merging while already in Large.
+After Merge, the tabletop displays the merged miniature and the distant Large presentation displays only its Boolean copy. Source entities remain retained for Return to Edit. Display clones explicitly enable their roots so presentation visibility is independent of the editing source. This also covers merging while already in Large.
 
 ## Large stays beyond the workbench
 

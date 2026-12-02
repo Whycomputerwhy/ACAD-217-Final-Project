@@ -444,7 +444,7 @@ final class FusionController {
 
     private func updateWorkbenchModelVisibility() {
         sources.forEach { $0.isEnabled = mergedEntity == nil }
-        mergedEntity?.isEnabled = presentationMode == .normal
+        mergedEntity?.isEnabled = true
     }
 
     private func clearSources() {
@@ -528,7 +528,7 @@ final class FusionController {
         // Capture the pose only on entry. Turning/walking never moves the model.
         let clearance = sample.clearance * StudioViewMode.inside.scaleFactor
         insideLightingRoot.position = eye
-        insideLightingRoot.children.forEach { $0.removeFromParent() }
+        insideLightingRoot.children.removeAll()
         let spread = min(0.6, max(0.025, clearance * 0.25))
         let intensity = min(20_000, max(50, 1_200 * clearance * clearance))
         for (offset, strength) in [(SIMD3<Float>(0, 0.5, 0.3), Float(1)), ([-0.6, -0.2, 0.2], 0.35), ([0.4, 0.2, -0.5], 0.18)] {
@@ -577,15 +577,16 @@ final class FusionController {
     }
 
     private func rebuildFullScaleComposition() {
-        fullScaleComposition.children.forEach { $0.removeFromParent() }
-        contactShadowRoot.children.forEach { $0.removeFromParent() }
+        // ChildCollection is live: removing during forEach skips old children.
+        // Clear the entire group so only the selected source set is displayed.
+        fullScaleComposition.children.removeAll()
+        contactShadowRoot.children.removeAll()
         contactShadows.removeAll()
         fullScaleClones.removeAll()
         guard isFullScale else { return }
         for source in mergedEntity.map({ [$0] }) ?? sources {
             let clone = source.clone(recursive: true)
-            // The tabletop source is intentionally hidden in presentation modes.
-            // Its display copy must remain visible after rebuilding or re-merging.
+            // Presentation visibility is independent of the editing source.
             clone.isEnabled = true
             // Presentation copies must never steal gaze, pinch, or drag input.
             removeRuntimeComponents(from: clone)
@@ -798,14 +799,21 @@ final class FusionController {
             enableInput(on: second)
             refreshState()
             let transforms = sources.map(\.transform)
+            setViewMode(.large)
+            precondition(fullScaleComposition.children.count == 2, "Prepare two original Large copies before merging")
             beginMerge()
             await mergeTask?.value
             precondition(appModel?.mergeState == .merged, appModel?.mergeError ?? "Merge failed")
             precondition(mergedEntity != nil && sources.allSatisfy { !$0.isEnabled }, "Originals must be hidden")
             setViewMode(.large)
             precondition(fullScaleComposition.children.count == 1, "Full-scale must show the merged result")
-            precondition(mergedEntity?.isEnabled == false && sources.allSatisfy { !$0.isEnabled }, "Large must hide tabletop models")
+            precondition(mergedEntity?.isEnabled == true && sources.allSatisfy { !$0.isEnabled }, "Large must keep the merged tabletop preview")
+            precondition(fullScaleComposition.children.allSatisfy { $0.name == "MergedSurface" }, "Large must contain only the Boolean result")
             precondition(fullScaleComposition.children.allSatisfy(\.isEnabled), "Large clone must stay visible")
+            for _ in 0..<3 {
+                rebuildFullScaleComposition()
+                precondition(fullScaleComposition.children.count == 1, "Rebuild must not retain old models")
+            }
             setViewMode(.normal)
             precondition(mergedEntity?.isEnabled == true, "Normal must restore the merged tabletop model")
             setViewMode(.large)
@@ -815,7 +823,7 @@ final class FusionController {
             precondition(insideRoot.isEnabled && !fullScaleRoot.isEnabled, "Inside must replace the distant copy")
             precondition(interiorEntity?.scale == SIMD3(repeating: StudioViewMode.large.scaleFactor * 2), "Inside must be twice Large")
             precondition(insideLightingRoot.children.count == 3, "Inside needs its inspection lights")
-            precondition(mergedEntity?.isEnabled == false, "Inside must hide the miniature too")
+            precondition(mergedEntity?.isEnabled == true, "Inside must preserve the tabletop preview")
             precondition(workbench.transform == workbenchTransform, "Inside must preserve the original workbench placement")
             precondition(!hasInput(in: insideRoot), "Interior geometry must not capture input")
             returnToEditing()
