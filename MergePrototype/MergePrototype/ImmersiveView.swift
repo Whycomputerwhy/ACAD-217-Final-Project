@@ -26,14 +26,6 @@ struct ImmersiveView: View {
                 }
             }
             Attachment(id: "editPalette") { EditPalette(model: model) }
-            Attachment(id: "insidePalette") {
-                VStack(spacing: 12) {
-                    ViewModeSlider(model: model)
-                    Button("Return to Edit") { model.returnToEditToken += 1 }
-                        .buttonStyle(.bordered)
-                }
-                .padding(16).frame(width: 290).glassBackgroundEffect()
-            }
         }
         .gesture(
             DragGesture(minimumDistance: 2)
@@ -73,7 +65,6 @@ struct ImmersiveView: View {
     private func attachPanels(_ attachments: RealityViewAttachments) {
         fusion.attachHeader(attachments.entity(for: "objectHeader"))
         fusion.attachEditPalette(attachments.entity(for: "editPalette"))
-        fusion.attachInsidePalette(attachments.entity(for: "insidePalette"))
         for (index, asset) in FusionController.availableAssets.enumerated() {
             fusion.attachCatalogCard(attachments.entity(for: asset), asset: asset, index: index)
         }

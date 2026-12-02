@@ -22,9 +22,7 @@ final class FusionController {
     private let fullScaleSky = ModelEntity()
     private let insideRoot = Entity()
     private let insideLightingRoot = Entity()
-    private let insidePaletteRoot = Entity()
     private let insideSky = ModelEntity()
-    private var insidePaletteAttached = false
     private var interiorEntity: Entity?
     private var interiorSample: InteriorSample?
     private var presentationMode: StudioViewMode = .normal
@@ -94,11 +92,9 @@ final class FusionController {
         root.addChild(environmentLight)
         root.addChild(insideRoot)
         root.addChild(insideLightingRoot)
-        root.addChild(insidePaletteRoot)
         root.addChild(insideSky)
         insideRoot.isEnabled = false
         insideLightingRoot.isEnabled = false
-        insidePaletteRoot.isEnabled = false
         insideSky.isEnabled = false
         var insideBackground = UnlitMaterial(color: .init(white: 0.035, alpha: 1))
         insideBackground.faceCulling = .front
@@ -152,13 +148,6 @@ final class FusionController {
         attachment.position = [0.34, 0.18, 0.06]
         attachment.scale = SIMD3(repeating: 0.48)
         paletteRoot.addChild(attachment)
-    }
-
-    func attachInsidePalette(_ attachment: Entity?) {
-        guard let attachment, !insidePaletteAttached else { return }
-        insidePaletteAttached = true
-        attachment.scale = SIMD3(repeating: 0.7)
-        insidePaletteRoot.addChild(attachment)
     }
 
     func attachCatalogCard(_ attachment: Entity?, asset: String, index: Int) {
@@ -405,7 +394,7 @@ final class FusionController {
                     lining.scale = SIMD3(repeating: StudioViewMode.inside.scaleFactor)
                     self.insideRoot.addChild(lining)
                     self.workbench.addChild(entity)
-                    self.sources.forEach { $0.isEnabled = false }
+                    self.updateWorkbenchModelVisibility()
                     model.mergeState = .merged
                     self.mergeWorker = nil
                     self.mergeTask = nil
@@ -451,6 +440,11 @@ final class FusionController {
                 entity.components.set(target)
             }
         }
+    }
+
+    private func updateWorkbenchModelVisibility() {
+        sources.forEach { $0.isEnabled = mergedEntity == nil }
+        mergedEntity?.isEnabled = presentationMode == .normal
     }
 
     private func clearSources() {
@@ -517,8 +511,8 @@ final class FusionController {
         fullScaleRoot.isEnabled = isFullScale
         insideRoot.isEnabled = mode == .inside
         insideLightingRoot.isEnabled = mode == .inside
-        insidePaletteRoot.isEnabled = mode == .inside
         insideSky.isEnabled = mode == .inside
+        updateWorkbenchModelVisibility()
         if mode == .inside { positionInsideView() }
         rebuildFullScaleComposition()
         configureBackground(appModel?.scaledBackground ?? .morning)
@@ -532,13 +526,7 @@ final class FusionController {
         insideRoot.position = sample.translation(placingAt: eye, scale: StudioViewMode.inside.scaleFactor)
         insideSky.position = eye
         // Capture the pose only on entry. Turning/walking never moves the model.
-        var forward = pose.map { -SIMD3<Float>($0.columns.2.x, 0, $0.columns.2.z) } ?? [0, 0, -1]
-        forward = simd_length_squared(forward) > 0.001 ? simd_normalize(forward) : [0, 0, -1]
         let clearance = sample.clearance * StudioViewMode.inside.scaleFactor
-        let menuDistance = min(0.55, clearance * 0.65)
-        insidePaletteRoot.scale = SIMD3(repeating: menuDistance / 0.55)
-        insidePaletteRoot.position = eye + forward * menuDistance + [0, -menuDistance * 0.2, 0]
-        insidePaletteRoot.orientation = simd_quatf(from: [0, 0, 1], to: -forward)
         insideLightingRoot.position = eye
         insideLightingRoot.children.forEach { $0.removeFromParent() }
         let spread = min(0.6, max(0.025, clearance * 0.25))
@@ -596,6 +584,9 @@ final class FusionController {
         guard isFullScale else { return }
         for source in mergedEntity.map({ [$0] }) ?? sources {
             let clone = source.clone(recursive: true)
+            // The tabletop source is intentionally hidden in presentation modes.
+            // Its display copy must remain visible after rebuilding or re-merging.
+            clone.isEnabled = true
             // Presentation copies must never steal gaze, pinch, or drag input.
             removeRuntimeComponents(from: clone)
             enableGroundingShadows(on: clone)
@@ -813,12 +804,18 @@ final class FusionController {
             precondition(mergedEntity != nil && sources.allSatisfy { !$0.isEnabled }, "Originals must be hidden")
             setViewMode(.large)
             precondition(fullScaleComposition.children.count == 1, "Full-scale must show the merged result")
+            precondition(mergedEntity?.isEnabled == false && sources.allSatisfy { !$0.isEnabled }, "Large must hide tabletop models")
+            precondition(fullScaleComposition.children.allSatisfy(\.isEnabled), "Large clone must stay visible")
+            setViewMode(.normal)
+            precondition(mergedEntity?.isEnabled == true, "Normal must restore the merged tabletop model")
+            setViewMode(.large)
             precondition(!hasInput(in: fullScaleComposition), "Merged presentation must not capture input")
             let workbenchTransform = workbench.transform
             setViewMode(.inside)
             precondition(insideRoot.isEnabled && !fullScaleRoot.isEnabled, "Inside must replace the distant copy")
             precondition(interiorEntity?.scale == SIMD3(repeating: StudioViewMode.large.scaleFactor * 2), "Inside must be twice Large")
-            precondition(insideLightingRoot.children.count == 3 && insidePaletteRoot.isEnabled, "Inside needs lights and an exit control")
+            precondition(insideLightingRoot.children.count == 3, "Inside needs its inspection lights")
+            precondition(mergedEntity?.isEnabled == false, "Inside must hide the miniature too")
             precondition(workbench.transform == workbenchTransform, "Inside must preserve the original workbench placement")
             precondition(!hasInput(in: insideRoot), "Interior geometry must not capture input")
             returnToEditing()
