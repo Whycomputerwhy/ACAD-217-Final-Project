@@ -4,7 +4,11 @@ Updated: 2026-12-03
 
 visionOS tabletop composition prototype. Sixteen bundled USDZ assets in two groups can be arranged on a 0.5 × 0.5 m white grid. Large presents a live 12× copy in the distance with an HDRI or a coexisting Apple environment. **Merge generates a closed union surface, with a pure-white, double-sided material.** Return to Edit restores the original objects. Physical wall thickness and mesh export are not implemented.
 
-## Latest change: eight models per group and Merge availability
+## Latest change: transparent model cards
+
+The catalog no longer draws black rectangular backing plates or the SwiftUI rounded card background. The existing RealityKit card mesh uses a fully transparent unlit material with depth writes disabled; its collision/input target, position and size remain unchanged. Model3D previews and model names remain visible, and the parent card's Merge opacity still dims that content. Header, edit controls and Delete styling are unchanged. Device Release and simulator Debug compilation passed for this appearance change.
+
+## Eight models per group and Merge availability
 
 Objects now contains apple, chair, table, clock, candlestick, ukulele, eraser and pen. Basic shapes contains cube, sphere, cylinder, cone, square pyramid, triangular prism, capsule and torus. Crate/elephant and the less distinct cuboid/tetrahedron have been removed from the catalog and app resources. Both groups use four rows of two cards; the existing catalog layout follows the new row count. The offline shape generator now emits the eight retained shapes.
 
@@ -96,7 +100,7 @@ Local optimized macOS RealityKit checks passed for all ten overlapping same-asse
 
 ## Interaction
 
-The left catalog uses individually placed SwiftUI Model3D cards. Each card has one visible RealityKit backing plate and one exact, non-overlapping collision target. The SwiftUI card is display-only; a single targeted system DragGesture owns catalog pickup and source translation. Separate simultaneous system scale/rotation gestures apply only to released tabletop sources. There are no hand-distance thresholds, low-level SpatialEventGesture handlers, invisible estimated grid overlays, or timed re-grab delays.
+The left catalog uses individually placed SwiftUI Model3D cards. Each card has one transparent RealityKit backing target and one exact, non-overlapping collision target. The SwiftUI card is display-only; a single targeted system DragGesture owns catalog pickup and source translation. Separate simultaneous system scale/rotation gestures apply only to released tabletop sources. There are no hand-distance thresholds, low-level SpatialEventGesture handlers, invisible estimated grid overlays, or timed re-grab delays.
 
 The shared drag explicitly uses `handActivationBehavior(.pinch)` for both catalog cards and placed objects. SwiftUI's default `.automatic` also recognizes direct touch-and-drag, which allows an open hand to push/drag nearby objects. Do not revert to automatic activation or restrict input to indirect-only: direct and indirect pinch should both remain available. Gaze hover highlights a target without moving it.
 

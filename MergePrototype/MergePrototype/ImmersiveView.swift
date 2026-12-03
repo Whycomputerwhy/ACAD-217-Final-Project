@@ -161,7 +161,6 @@ private struct CatalogCard: View {
             Text(ObjectCatalogGroup.title(for: asset)).font(.system(size: 12)).lineLimit(1)
         }
         .frame(width: 108, height: 96)
-        .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
     }
 }
 

@@ -160,9 +160,13 @@ final class FusionController {
     func attachCatalogCard(_ attachment: Entity?, asset: String, index: Int, group: ObjectCatalogGroup) {
         guard let attachment, catalogCards[asset] == nil else { return }
         attachment.scale = SIMD3(repeating: 0.65)
+        // Keep the same drag/hover target without drawing a background or depth.
+        var cardMaterial = UnlitMaterial(color: .clear)
+        cardMaterial.blending = .transparent(opacity: .init(floatLiteral: 0))
+        cardMaterial.writesDepth = false
         let card = ModelEntity(
             mesh: .generateBox(size: [0.074, 0.068, 0.003], cornerRadius: 0.006),
-            materials: [UnlitMaterial(color: .init(white: 0.10, alpha: 1))]
+            materials: [cardMaterial]
         )
         card.name = "Catalog-\(asset)"
         card.isEnabled = group == appModel?.catalogGroup
