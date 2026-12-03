@@ -69,7 +69,7 @@ struct InteractionSessionChecks {
         let trash = ObjectDeleteZone(catalogRows: ObjectCatalogGroup.catalogRows)
         precondition(trash.contains(trash.center), "The Delete center must accept a drop")
         let lastRowY = trash.catalogTopY - Float(ObjectCatalogGroup.catalogRows - 1) * ObjectDeleteZone.rowSpacing
-        precondition(!trash.contains([-0.40, lastRowY, 0.06]), "The last catalog row must not overlap Delete")
+        precondition(!trash.contains([-0.39, lastRowY, 0.06]), "The last catalog row must not overlap Delete")
         precondition(trash.center.y - trash.halfExtents.y > 0, "Delete must remain above the real desk")
         precondition(!trash.contains([0, 0.14, 0]), "Normal tabletop drags must not target Delete")
         precondition(!trash.contains(trash.center + [0.10, 0, 0]))

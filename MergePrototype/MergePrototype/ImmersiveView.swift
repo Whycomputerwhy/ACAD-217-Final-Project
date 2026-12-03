@@ -102,11 +102,11 @@ private struct CatalogPager: View {
 
     var body: some View {
         VStack(spacing: 4) {
-            HStack {
-                Button { model.catalogGroup = .objects } label: { Image(systemName: "chevron.left").frame(width: 32, height: 28) }
+            HStack(spacing: 4) {
+                Button { model.catalogGroup = .objects } label: { Image(systemName: "chevron.left").frame(width: 28, height: 28) }
                     .disabled(model.catalogGroup == .objects)
-                Text(model.catalogGroup.title).font(.system(size: 16, weight: .semibold)).frame(maxWidth: .infinity)
-                Button { model.catalogGroup = .shapes } label: { Image(systemName: "chevron.right").frame(width: 32, height: 28) }
+                Text(model.catalogGroup.title).font(.system(size: 14, weight: .semibold)).frame(maxWidth: .infinity)
+                Button { model.catalogGroup = .shapes } label: { Image(systemName: "chevron.right").frame(width: 28, height: 28) }
                     .disabled(model.catalogGroup == .shapes)
             }
             .buttonStyle(.plain)
@@ -117,7 +117,7 @@ private struct CatalogPager: View {
                 Text("Swipe to switch").font(.system(size: 10)).foregroundStyle(.secondary)
             }
         }
-        .padding(.horizontal, 10).frame(width: 236, height: 72).glassBackgroundEffect()
+        .padding(.horizontal, 10).frame(width: 177, height: 54).glassBackgroundEffect()
         .contentShape(Rectangle())
         .gesture(DragGesture(minimumDistance: 20).handActivationBehavior(.pinch).onEnded { value in
             guard model.mergeState == .editing else { return }
@@ -134,9 +134,9 @@ private struct ObjectDeleteTarget: View {
 
     var body: some View {
         Label("Delete", systemImage: "trash")
-            .font(.system(size: 20, weight: .semibold))
+            .font(.system(size: 16, weight: .semibold))
             .foregroundStyle(model.isDeleteTargeted ? Color.red : Color.white)
-            .frame(width: 236, height: 72)
+            .frame(width: 177, height: 54)
             .background(model.isDeleteTargeted ? Color.red.opacity(0.25) : Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
             .overlay {
                 RoundedRectangle(cornerRadius: 12)
@@ -151,16 +151,16 @@ private struct CatalogCard: View {
     let asset: String
 
     var body: some View {
-        VStack(spacing: 3) {
-            Model3D(named: asset, bundle: .main) { model in
-                model.resizable().aspectRatio(contentMode: .fit)
-            } placeholder: {
-                Color.clear
-            }
-            .frame(width: 92, height: 66)
-            Text(ObjectCatalogGroup.title(for: asset)).font(.system(size: 12)).lineLimit(1)
+        Model3D(named: asset, bundle: .main) { model in
+            model.resizable().aspectRatio(contentMode: .fit)
+        } placeholder: {
+            Color.clear
         }
-        .frame(width: 108, height: 96)
+        // Keep the preview's original size and enough canvas width to avoid clipping.
+        // The separate RealityKit card and its hit area are 25% smaller.
+        .frame(width: 92, height: 66)
+        .frame(width: 92, height: 72)
+        .accessibilityLabel(ObjectCatalogGroup.title(for: asset))
     }
 }
 

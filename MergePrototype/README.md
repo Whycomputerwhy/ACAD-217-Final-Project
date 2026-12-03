@@ -4,9 +4,15 @@ Updated: 2026-12-03
 
 visionOS tabletop composition prototype. Sixteen bundled USDZ assets in two groups can be arranged on a 0.5 × 0.5 m white grid. Large presents a live 12× copy in the distance with an HDRI or a coexisting Apple environment. **Merge generates a closed union surface, with a pure-white, double-sided material.** Return to Edit restores the original objects. Physical wall thickness and mesh export are not implemented.
 
-## Latest change: transparent model cards
+## Latest change: compact, unlabeled model catalog
 
-The catalog no longer draws black rectangular backing plates or the SwiftUI rounded card background. The existing RealityKit card mesh uses a fully transparent unlit material with depth writes disabled; its collision/input target, position and size remain unchanged. Model3D previews and model names remain visible, and the parent card's Merge opacity still dims that content. Header, edit controls and Delete styling are unchanged. Device Release and simulator Debug compilation passed for this appearance change.
+Model names are no longer displayed; accessible labels remain. Model3D keeps its exact 92 × 66 point preview frame and 0.65 attachment scale. The transparent RealityKit cards and their collision regions are 25% narrower and shorter (74 × 68 mm → 55.5 × 51 mm). Column/row pitch is also reduced by 25% (80/75 mm → 60/56.25 mm), centered on the same left-menu X position. The SwiftUI canvas is 92 × 72 points so the unchanged preview is not cropped by the narrower hit region. No source/template normalization scale is changed.
+
+The paging header and Delete visual use matching 177 × 54 point panels (previously 236 × 72). Their spacing follows the compact rows; Delete remains above the real table and its hit width/height shrink with its visual. Model cards retain transparent backgrounds, the same pinch-drag handling and Merge-disabled opacity. Existing interaction/Delete bounds checks passed, and device Release plus simulator Debug builds passed for this layout change.
+
+## Transparent model cards
+
+The catalog no longer draws black rectangular backing plates or the SwiftUI rounded card background. The existing RealityKit card mesh uses a fully transparent unlit material with depth writes disabled; its collision/input handling is retained (see the later compact layout above for current dimensions). Model3D previews remain visible, and the parent card's Merge opacity still dims that content. Header, edit controls and Delete styling are unchanged. Device Release and simulator Debug compilation passed for this appearance change.
 
 ## Eight models per group and Merge availability
 

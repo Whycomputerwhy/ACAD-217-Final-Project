@@ -144,7 +144,7 @@ final class FusionController {
     func attachHeader(_ attachment: Entity?) {
         guard let attachment, !headerAttached else { return }
         headerAttached = true
-        attachment.position = [-0.36, deleteZone.catalogTopY + 0.065, 0.06]
+        attachment.position = [-0.36, deleteZone.catalogTopY + 0.04875, 0.06]
         attachment.scale = SIMD3(repeating: 0.65)
         paletteRoot.addChild(attachment)
     }
@@ -165,17 +165,17 @@ final class FusionController {
         cardMaterial.blending = .transparent(opacity: .init(floatLiteral: 0))
         cardMaterial.writesDepth = false
         let card = ModelEntity(
-            mesh: .generateBox(size: [0.074, 0.068, 0.003], cornerRadius: 0.006),
+            mesh: .generateBox(size: [0.0555, 0.051, 0.003], cornerRadius: 0.006),
             materials: [cardMaterial]
         )
         card.name = "Catalog-\(asset)"
         card.isEnabled = group == appModel?.catalogGroup
-        card.position = [-0.40 + Float(index % 2) * 0.08, deleteZone.catalogTopY - Float(index / 2) * ObjectDeleteZone.rowSpacing, 0.06]
+        card.position = [-0.39 + Float(index % 2) * 0.06, deleteZone.catalogTopY - Float(index / 2) * ObjectDeleteZone.rowSpacing, 0.06]
         card.addChild(attachment)
         attachment.position.z = 0.003
         // Each attachment has its own target. No estimates of rows in a large panel,
         // no overlapping boxes, and no second SwiftUI gesture on the same card.
-        card.components.set(CollisionComponent(shapes: [.generateBox(size: [0.074, 0.068, 0.008])]))
+        card.components.set(CollisionComponent(shapes: [.generateBox(size: [0.0555, 0.051, 0.008])]))
         enableInput(on: card)
         setCatalogCardEnabled(appModel?.mergeState == .editing, card: card)
         paletteRoot.addChild(card)
