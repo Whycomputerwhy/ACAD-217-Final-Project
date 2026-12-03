@@ -12,7 +12,7 @@ struct InteractionSessionChecks {
         precondition(starts == 1, "Repeated updates must never create additional models")
         let original = state.active!.id
         precondition(state.active!.latest.x == 9_999)
-        precondition(!state.update(target: "Catalog-elephant", position: [100, 200, 300]))
+        precondition(!state.update(target: "Catalog-chair", position: [100, 200, 300]))
         precondition(state.active!.target == "Catalog-apple", "Gaze changes must not steal a drag")
         precondition(state.active!.latest.x == 9_999)
         precondition(state.accepts(original), "Loading during the same drag is valid")
@@ -66,9 +66,9 @@ struct InteractionSessionChecks {
         let floating: SIMD3<Float> = [0.2, 0.5, 0.1]
         precondition(ObjectSurfaceSnap.position(requested: floating, current: floating, minimumY: 0.1) == floating)
         print("PASS: scale/rotation baselines; simultaneous ownership; scale limits; rebase; cancellation")
-        let trash = ObjectDeleteZone(catalogRows: 5)
+        let trash = ObjectDeleteZone(catalogRows: ObjectCatalogGroup.catalogRows)
         precondition(trash.contains(trash.center), "The Delete center must accept a drop")
-        let lastRowY = trash.catalogTopY - 4 * ObjectDeleteZone.rowSpacing
+        let lastRowY = trash.catalogTopY - Float(ObjectCatalogGroup.catalogRows - 1) * ObjectDeleteZone.rowSpacing
         precondition(!trash.contains([-0.40, lastRowY, 0.06]), "The last catalog row must not overlap Delete")
         precondition(trash.center.y - trash.halfExtents.y > 0, "Delete must remain above the real desk")
         precondition(!trash.contains([0, 0.14, 0]), "Normal tabletop drags must not target Delete")
@@ -88,7 +88,9 @@ struct InteractionSessionChecks {
         precondition(ObjectCatalogGroup.objects.swiped(horizontal: -40, vertical: 80) == .objects)
         precondition(Set(ObjectCatalogGroup.allAssets).count == ObjectCatalogGroup.allAssets.count)
         precondition(ObjectCatalogGroup.shapes.assets.contains("shape_pyramid"))
-        precondition(ObjectCatalogGroup.catalogRows == 5)
+        precondition(ObjectCatalogGroup.catalogRows == 4)
+        precondition(ObjectCatalogGroup.allCases.allSatisfy { $0.assets.count == 8 })
+        precondition(Set(ObjectCatalogGroup.allAssets).isDisjoint(with: ["crate", "elephant", "shape_cuboid", "shape_tetrahedron"]))
         print("PASS: 10,000 updates / one spawn; target ownership; release; cancellation; late-load rejection; pickup offset")
         print("PASS: Delete bounds; no catalog/tabletop overlap; captured source ownership; catalog-row placement")
     }

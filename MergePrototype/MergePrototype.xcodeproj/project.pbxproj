@@ -14,8 +14,6 @@
 		100000000000000000000006 /* RealityKitContent in Frameworks */ = {isa = PBXBuildFile; productRef = 900000000000000000000001 /* RealityKitContent */; };
 		100000000000000000000007 /* FusionController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000008 /* FusionController.swift */; };
 		100000000000000000000008 /* Resources/apple.usdz in Resources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000009 /* Resources/apple.usdz */; };
-		100000000000000000000009 /* Resources/elephant.usdz in Resources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000010 /* Resources/elephant.usdz */; };
-		100000000000000000000010 /* Resources/crate.usdz in Resources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000011 /* Resources/crate.usdz */; };
 		100000000000000000000011 /* Resources/chair.usdz in Resources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000012 /* Resources/chair.usdz */; };
 		100000000000000000000012 /* Resources/table.usdz in Resources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000013 /* Resources/table.usdz */; };
 		100000000000000000000013 /* Resources/clock.usdz in Resources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000014 /* Resources/clock.usdz */; };
@@ -41,8 +39,6 @@
 		100000000000000000000045 /* shape_prism.usdz in Resources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000045; };
 		100000000000000000000046 /* shape_capsule.usdz in Resources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000046; };
 		100000000000000000000047 /* shape_torus.usdz in Resources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000047; };
-		100000000000000000000048 /* shape_cuboid.usdz in Resources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000048; };
-		100000000000000000000049 /* shape_tetrahedron.usdz in Resources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000049; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -54,8 +50,6 @@
 		200000000000000000000007 /* MergePrototype.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = MergePrototype.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		200000000000000000000008 /* FusionController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FusionController.swift; sourceTree = "<group>"; };
 		200000000000000000000009 /* Resources/apple.usdz */ = {isa = PBXFileReference; lastKnownFileType = file; path = Resources/apple.usdz; sourceTree = "<group>"; };
-		200000000000000000000010 /* Resources/elephant.usdz */ = {isa = PBXFileReference; lastKnownFileType = file; path = Resources/elephant.usdz; sourceTree = "<group>"; };
-		200000000000000000000011 /* Resources/crate.usdz */ = {isa = PBXFileReference; lastKnownFileType = file; path = Resources/crate.usdz; sourceTree = "<group>"; };
 		200000000000000000000012 /* Resources/chair.usdz */ = {isa = PBXFileReference; lastKnownFileType = file; path = Resources/chair.usdz; sourceTree = "<group>"; };
 		200000000000000000000013 /* Resources/table.usdz */ = {isa = PBXFileReference; lastKnownFileType = file; path = Resources/table.usdz; sourceTree = "<group>"; };
 		200000000000000000000014 /* Resources/clock.usdz */ = {isa = PBXFileReference; lastKnownFileType = file; path = Resources/clock.usdz; sourceTree = "<group>"; };
@@ -80,8 +74,6 @@
 		200000000000000000000045 /* shape_prism.usdz */ = {isa = PBXFileReference; lastKnownFileType = file; path = Resources/shape_prism.usdz; sourceTree = "<group>"; };
 		200000000000000000000046 /* shape_capsule.usdz */ = {isa = PBXFileReference; lastKnownFileType = file; path = Resources/shape_capsule.usdz; sourceTree = "<group>"; };
 		200000000000000000000047 /* shape_torus.usdz */ = {isa = PBXFileReference; lastKnownFileType = file; path = Resources/shape_torus.usdz; sourceTree = "<group>"; };
-		200000000000000000000048 /* shape_cuboid.usdz */ = {isa = PBXFileReference; lastKnownFileType = file; path = Resources/shape_cuboid.usdz; sourceTree = "<group>"; };
-		200000000000000000000049 /* shape_tetrahedron.usdz */ = {isa = PBXFileReference; lastKnownFileType = file; path = Resources/shape_tetrahedron.usdz; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -120,8 +112,6 @@
 				200000000000000000000024 /* RealityMeshBridge.swift */,
 				200000000000000000000023 /* MeshBoolean.swift */,
 				200000000000000000000009 /* Resources/apple.usdz */,
-				200000000000000000000010 /* Resources/elephant.usdz */,
-				200000000000000000000011 /* Resources/crate.usdz */,
 				200000000000000000000012 /* Resources/chair.usdz */,
 				200000000000000000000013 /* Resources/table.usdz */,
 				200000000000000000000014 /* Resources/clock.usdz */,
@@ -140,8 +130,6 @@
 				200000000000000000000045 /* shape_prism.usdz */,
 				200000000000000000000046 /* shape_capsule.usdz */,
 				200000000000000000000047 /* shape_torus.usdz */,
-				200000000000000000000048 /* shape_cuboid.usdz */,
-				200000000000000000000049 /* shape_tetrahedron.usdz */,
 				200000000000000000000006 /* Info.plist */,
 			);
 			path = MergePrototype;
@@ -223,8 +211,6 @@
 			buildActionMask = 2147483647;
 			files = (
 				100000000000000000000008 /* Resources/apple.usdz in Resources */,
-				100000000000000000000009 /* Resources/elephant.usdz in Resources */,
-				100000000000000000000010 /* Resources/crate.usdz in Resources */,
 				100000000000000000000011 /* Resources/chair.usdz in Resources */,
 				100000000000000000000012 /* Resources/table.usdz in Resources */,
 				100000000000000000000013 /* Resources/clock.usdz in Resources */,
@@ -240,8 +226,6 @@
 				100000000000000000000045 /* shape_prism.usdz in Resources */,
 				100000000000000000000046 /* shape_capsule.usdz in Resources */,
 				100000000000000000000047 /* shape_torus.usdz in Resources */,
-				100000000000000000000048 /* shape_cuboid.usdz in Resources */,
-				100000000000000000000049 /* shape_tetrahedron.usdz in Resources */,
 				100000000000000000000018 /* Resources/MorningSky.skybox in Resources */,
 				100000000000000000000019 /* Resources/NightSky.skybox in Resources */,
 				100000000000000000000020 /* Resources/NoonGrass.skybox in Resources */,

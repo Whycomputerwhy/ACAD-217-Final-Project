@@ -7,8 +7,8 @@ enum ObjectCatalogGroup: Int, CaseIterable, Identifiable {
     var title: String { self == .objects ? "Objects" : "Basic shapes" }
     var assets: [String] {
         switch self {
-        case .objects: ["apple", "elephant", "crate", "chair", "table", "clock", "candlestick", "ukulele", "eraser", "pen"]
-        case .shapes: ["shape_box", "shape_sphere", "shape_cylinder", "shape_cone", "shape_pyramid", "shape_prism", "shape_capsule", "shape_torus", "shape_cuboid", "shape_tetrahedron"]
+        case .objects: ["apple", "chair", "table", "clock", "candlestick", "ukulele", "eraser", "pen"]
+        case .shapes: ["shape_box", "shape_sphere", "shape_cylinder", "shape_cone", "shape_pyramid", "shape_prism", "shape_capsule", "shape_torus"]
         }
     }
     static var allAssets: [String] { allCases.flatMap(\.assets) }
@@ -27,8 +27,6 @@ enum ObjectCatalogGroup: Int, CaseIterable, Identifiable {
         case "shape_prism": "Triangular prism"
         case "shape_capsule": "Capsule"
         case "shape_torus": "Torus"
-        case "shape_cuboid": "Cuboid"
-        case "shape_tetrahedron": "Tetrahedron"
         default: asset.capitalized
         }
     }

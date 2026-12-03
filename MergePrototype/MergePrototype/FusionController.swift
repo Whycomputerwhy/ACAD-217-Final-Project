@@ -74,8 +74,6 @@ final class FusionController {
     private var lastWhite = 0
     private var lastAdd = 0
     private var lastApple = 0
-    private var lastElephant = 0
-    private var lastCrate = 0
     private var fullScaleClones: [ObjectIdentifier: Entity] = [:]
     private struct EnvironmentPreset {
         let texture: TextureResource
@@ -175,10 +173,7 @@ final class FusionController {
         // no overlapping boxes, and no second SwiftUI gesture on the same card.
         card.components.set(CollisionComponent(shapes: [.generateBox(size: [0.074, 0.068, 0.008])]))
         enableInput(on: card)
-        if appModel?.mergeState != .editing, var input = card.components[InputTargetComponent.self] {
-            input.isEnabled = false
-            card.components.set(input)
-        }
+        setCatalogCardEnabled(appModel?.mergeState == .editing, card: card)
         paletteRoot.addChild(card)
         catalogCards[asset] = card
     }
@@ -229,8 +224,6 @@ final class FusionController {
         }
         if model.addAssetToken != lastAdd { lastAdd = model.addAssetToken; addAsset(model.assetToAdd) }
         if model.addAppleToken != lastApple { lastApple = model.addAppleToken; addAsset("apple") }
-        if model.addElephantToken != lastElephant { lastElephant = model.addElephantToken; addAsset("elephant") }
-        if model.addCrateToken != lastCrate { lastCrate = model.addCrateToken; addAsset("crate") }
         if model.mergeToken != lastMerge {
             lastMerge = model.mergeToken
             beginMerge()
@@ -552,8 +545,18 @@ final class FusionController {
         rebuildFullScaleComposition()
     }
 
+    private func setCatalogCardEnabled(_ enabled: Bool, card: Entity) {
+        // Fade the whole card subtree, including Model3D and its backing plate.
+        card.components.set(OpacityComponent(opacity: enabled ? 1 : 0.35))
+        if var target = card.components[InputTargetComponent.self] {
+            target.isEnabled = enabled
+            card.components.set(target)
+        }
+    }
+
     private func setEditorInputEnabled(_ enabled: Bool) {
-        for entity in Array(paletteRoot.children) + sources {
+        for card in catalogCards.values { setCatalogCardEnabled(enabled, card: card) }
+        for entity in sources {
             if var target = entity.components[InputTargetComponent.self] {
                 target.isEnabled = enabled
                 entity.components.set(target)

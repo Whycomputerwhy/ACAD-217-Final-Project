@@ -48,8 +48,6 @@ final class AppModel {
     var isImmersive = false
     var resetToken = 0
     var addAppleToken = 0
-    var addElephantToken = 0
-    var addCrateToken = 0
     var undoToken = 0
     var clearToken = 0
     var makeWhiteToken = 0

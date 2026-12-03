@@ -49,15 +49,11 @@ struct GenerateBasicShapes {
         let torus = SCNTorus(ringRadius: 0.36, pipeRadius: 0.14); torus.ringSegmentCount = 32; torus.pipeSegmentCount = 16
         let prism = triangles([[-0.5,-0.5,-0.5],[0.5,-0.5,-0.5],[0,0.5,-0.5],[-0.5,-0.5,0.5],[0.5,-0.5,0.5],[0,0.5,0.5]],
                               [0,2,1, 3,4,5, 0,1,4, 0,4,3, 1,2,5, 1,5,4, 2,0,3, 2,3,5])
-        let tetrahedron = triangles([[0,0.5,0],[-0.5,-0.5,-0.288675],[0.5,-0.5,-0.288675],[0,-0.5,0.57735]],
-                                    [0,1,2, 0,2,3, 0,3,1, 1,3,2])
         let shapes: [(String, SCNGeometry)] = [
             ("shape_box", SCNBox(width: 1, height: 1, length: 1, chamferRadius: 0)),
             ("shape_sphere", sphere), ("shape_cylinder", cylinder), ("shape_cone", cone),
             ("shape_pyramid", SCNPyramid(width: 1, height: 1, length: 1)),
-            ("shape_prism", prism), ("shape_capsule", capsule), ("shape_torus", torus),
-            ("shape_cuboid", SCNBox(width: 1, height: 0.6, length: 0.5, chamferRadius: 0)),
-            ("shape_tetrahedron", tetrahedron)
+            ("shape_prism", prism), ("shape_capsule", capsule), ("shape_torus", torus)
         ]
         for (name, primitive) in shapes {
             // Bake procedural primitives to an explicit mesh before USD export.

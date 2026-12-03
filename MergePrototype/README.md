@@ -1,10 +1,18 @@
 # MergePrototype — developer handoff
 
-Updated: 2026-12-02
+Updated: 2026-12-03
 
-visionOS tabletop composition prototype. Twenty bundled USDZ assets in two groups can be arranged on a 0.5 × 0.5 m white grid. Large presents a live 12× copy in the distance with an HDRI or a coexisting Apple environment. **Merge generates a closed union surface, with a pure-white, double-sided material.** Return to Edit restores the original objects. Physical wall thickness and mesh export are not implemented.
+visionOS tabletop composition prototype. Sixteen bundled USDZ assets in two groups can be arranged on a 0.5 × 0.5 m white grid. Large presents a live 12× copy in the distance with an HDRI or a coexisting Apple environment. **Merge generates a closed union surface, with a pure-white, double-sided material.** Return to Edit restores the original objects. Physical wall thickness and mesh export are not implemented.
 
-## Latest change: two-hand model rotation and scale
+## Latest change: eight models per group and Merge availability
+
+Objects now contains apple, chair, table, clock, candlestick, ukulele, eraser and pen. Basic shapes contains cube, sphere, cylinder, cone, square pyramid, triangular prism, capsule and torus. Crate/elephant and the less distinct cuboid/tetrahedron have been removed from the catalog and app resources. Both groups use four rows of two cards; the existing catalog layout follows the new row count. The offline shape generator now emits the eight retained shapes.
+
+While Merge is processing and after a successful Merge, all catalog cards (Model3D previews and backing plates) use 35% opacity and have their RealityKit input targets disabled. The header is equally faded, its buttons and swipe input are disabled, and late header swipe completions cannot change pages. Return to Edit, Cancel Merge or a failed Merge restores full opacity and input. Cards attached during a Merge get the same disabled appearance immediately. Source manipulation, geometry generation and two-hand gestures are unchanged.
+
+For this update, catalog/resource checks confirmed two groups of eight and four rows, the existing drag/transform/target-ownership checks passed, and the app compiled for device Release and simulator Debug. The Boolean algorithm is unchanged; the full geometry suite was not rerun for this catalog-only change.
+
+## Two-hand model rotation and scale
 
 After dragging a model onto the workbench and releasing it, use the system two-hand pinch gesture on that model: spread/bring hands together to scale; turn the hands to rotate in 3D. This applies to individual unmerged tabletop sources. Return to Edit before manipulating merged originals. Catalog pickup remains the original single targeted pinch drag. No hand-tracking distances or new ManipulationComponent are added.
 
@@ -18,9 +26,9 @@ The interaction regression checks, nine RealityKit snap cases and full twenty-as
 
 ## Basic-shapes catalog
 
-The left catalog now has Objects and Basic shapes pages, each with ten models and the same five-row layout. Pinch-drag horizontally on the catalog header to switch pages (left for shapes, right for objects), or use its arrow buttons. Cards retain their existing one-gesture drag-out behavior. Paging is deliberately restricted to the header so sideways object pickup does not also change pages. Inactive card entities are disabled, including their collision/input targets; changing pages ends any captured drag.
+The left catalog now has Objects and Basic shapes pages, each with eight models and the same four-row layout. Pinch-drag horizontally on the catalog header to switch pages (left for shapes, right for objects), or use its arrow buttons. Cards retain their existing one-gesture drag-out behavior. Paging is deliberately restricted to the header so sideways object pickup does not also change pages. Inactive card entities are disabled, including their collision/input targets; changing pages ends any captured drag.
 
-Basic shapes: cube, sphere, cylinder, cone, square pyramid, triangular prism, capsule, torus, cuboid and tetrahedron. They are small bundled USDZ meshes, normalized through the same 0.28 m template pipeline, with white physically based materials. They support snapping, Delete, Large synchronization and Merge. The grid and Delete target do not move when changing groups. Catalog definitions and swipe thresholds live in ObjectCatalogGroup in InteractionSession.swift.
+Basic shapes: cube, sphere, cylinder, cone, square pyramid, triangular prism, capsule and torus. They are small bundled USDZ meshes, normalized through the same 0.28 m template pipeline, with white physically based materials. They support snapping, Delete, Large synchronization and Merge. The grid and Delete target do not move when changing groups. Catalog definitions and swipe thresholds live in ObjectCatalogGroup in InteractionSession.swift.
 
 Tools/GenerateBasicShapes.swift is the offline SceneKit generator. It rounds shared seam positions before export to avoid precision cracks and writes explicit mesh geometry. Regenerate on macOS with `swiftc -parse-as-library Tools/GenerateBasicShapes.swift -o /tmp/generate-basic-shapes` then `/tmp/generate-basic-shapes MergePrototype/Resources`. All generated meshes were checked after actual RealityKit import for watertightness and expected volume. The geometry regression suite includes both catalog groups. The twenty imported overlapping pairs and combined twenty-asset union passed topology, normals, interior and material checks. Device Release and simulator Debug builds passed. Headset swipe/pickup feel still requires device testing.
 
@@ -162,13 +170,13 @@ Run geometry checks on macOS 15+ (downloads the pinned Swift package on first us
 bash Tests/run-boolean-checks.sh
 ```
 
-These check exact overlapping/identical/touching unions, reversed winding, reconstructed volume and surface area, removal of contained surfaces, separated components, all twenty actual RealityKit USDZ pairs, a mixed twenty-model union, double-sided material setup, preservation of imported transforms, and cancellation.
+These check exact overlapping/identical/touching unions, reversed winding, reconstructed volume and surface area, removal of contained surfaces, separated components, all sixteen current RealityKit USDZ pairs, a mixed sixteen-model union, double-sided material setup, preservation of imported transforms, and cancellation.
 
 The current suite additionally checks Inside unlock behavior, 24× versus 12× scale, concave/disconnected entry points, device-relative placement math, independent ray containment against all merged asset pairs, and inward lighting material settings. It was run in Release for this update. The earlier Merge-only suite passed Debug as recorded below.
 
 For this Inside update, the extended standalone suite passed Release, and the final app compiled for visionOS device in Release and simulator in Debug. Existing InteractionSession regression checks passed unchanged. The earlier Merge-only suite had also passed Release and Debug, with device/simulator Release builds verified at that point.
 
-In a Debug build, launch with --verify-studio to run bundled-resource checks in the simulator. It checks all twenty normalized USDZ templates, reports clone timings, loads all three HDRI lighting resources, checks IBL receiver wiring, ensures full-scale copies cannot receive input, and verifies lighting overrides are removed in mixed mode. It also exercises Merge, Return to Edit, cancellation, original-transform restoration, Large/Inside mutual exclusion, miniature visibility restoration, visible Large clones, Inside scale/lights, workbench placement preservation, and return from Inside to Normal. Results are printed with [StudioChecks]. This simulator-only diagnostic path is available but has not been executed for this change; the standalone macOS geometry checks were executed for the earlier geometry update.
+In a Debug build, launch with --verify-studio to run bundled-resource checks in the simulator. It checks all sixteen current normalized USDZ templates, reports clone timings, loads all three HDRI lighting resources, checks IBL receiver wiring, ensures full-scale copies cannot receive input, and verifies lighting overrides are removed in mixed mode. It also exercises Merge, Return to Edit, cancellation, original-transform restoration, Large/Inside mutual exclusion, miniature visibility restoration, visible Large clones, Inside scale/lights, workbench placement preservation, and return from Inside to Normal. Results are printed with [StudioChecks]. This simulator-only diagnostic path is available but has not been executed for this change; the standalone macOS geometry checks were executed for the earlier geometry update.
 
 These checks verify state and resource correctness. They do not substitute for headset pinch/release testing. Do not describe a successful compilation as proof that interaction feels correct.
 

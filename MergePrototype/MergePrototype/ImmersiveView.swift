@@ -120,8 +120,12 @@ private struct CatalogPager: View {
         .padding(.horizontal, 10).frame(width: 236, height: 72).glassBackgroundEffect()
         .contentShape(Rectangle())
         .gesture(DragGesture(minimumDistance: 20).handActivationBehavior(.pinch).onEnded { value in
+            guard model.mergeState == .editing else { return }
             model.catalogGroup = model.catalogGroup.swiped(horizontal: value.translation.width, vertical: value.translation.height)
         })
+        .disabled(model.mergeState != .editing)
+        .allowsHitTesting(model.mergeState == .editing)
+        .opacity(model.mergeState == .editing ? 1 : 0.35)
     }
 }
 
