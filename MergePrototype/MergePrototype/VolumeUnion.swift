@@ -4,8 +4,8 @@ import Foundation
 /// Robust fallback for scanned assets with self-intersections or troublesome coplanar faces.
 /// Samples the union's interior, then extracts one shared boundary. No connecting geometry.
 enum VolumeUnion {
-    private static let gridResolution = 128.0
-    private static let minimumStep = 0.0008
+    private static let gridResolution = 160.0
+    private static let minimumStep = 0.0005
     private static let isoLevel: Float = 0.47
     private static let intersectionMargin = 0.002
     private static let normalSmoothingPasses = 8
@@ -17,7 +17,7 @@ enum VolumeUnion {
     static func generate(_ solids: [Euclid.Mesh]) throws -> Euclid.Mesh {
         let bounds = solids.reduce(Bounds.empty) { $0.union($1.bounds) }
         let size = bounds.size
-        // Bound memory and retain roughly millimeter-scale detail on the tabletop.
+        // Use finer default sampling while bounding the longest grid dimension.
         let step = max(max(size.x, max(size.y, size.z)) / gridResolution, minimumStep)
         let origin = bounds.min - Vector(3.173, 3.371, 3.619) * step
         let nx = Int(ceil(size.x / step)) + 8

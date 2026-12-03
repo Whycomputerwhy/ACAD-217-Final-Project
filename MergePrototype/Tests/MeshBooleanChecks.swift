@@ -60,6 +60,26 @@ struct MeshBooleanChecks {
         let contained = try VolumeUnion.generate([cube, cube.scaled(by: 0.5)])
         check("contained surfaces removed", componentCount(contained) == 1 && abs(contained.signedVolume - 1) < 0.02)
 
+        // The old 128-cell reconstruction bridged this 2.5 mm gap. Keep the
+        // physical feature open instead of merely producing more triangles.
+        let gap = 0.0025
+        let railWidth = (0.28 - gap) / 2
+        let rail = cube.scaled(by: Vector(railWidth, 0.06, 0.06))
+        let fineGap = try VolumeUnion.generate([
+            rail.translated(by: Vector(-(railWidth + gap) / 2, 0, 0)),
+            rail.translated(by: Vector((railWidth + gap) / 2, 0, 0))
+        ])
+        check("2.5 mm gap remains open", componentCount(fineGap) == 2)
+        let railVolume = 2 * railWidth * 0.06 * 0.06
+        check("fine-feature volume error below one percent", abs(fineGap.signedVolume / railVolume - 1) < 0.01)
+        checkSurface(fineGap, label: "fine gap")
+
+        // A smallest-scale tabletop object also exercises the 0.5 mm floor.
+        let smallCube = Euclid.Mesh.cube(size: 0.07)
+        let smallDetail = try VolumeUnion.generate([smallCube])
+        check("small-scale reconstruction volume", abs(smallDetail.signedVolume / pow(0.07, 3) - 1) < 0.03)
+        checkSurface(smallDetail, label: "small-scale reconstruction")
+
         // A two-hand edit changes the source root, not its normalized mesh child.
         let editedSpace = Entity()
         let edited = Entity()
