@@ -82,7 +82,10 @@ enum MeshBoolean {
         if !stopExact(), !result.isWatertight { result = result.makeWatertight(isCancelled: stopExact) }
         if !stopExact() { result = result.withConsistentWinding(isCancelled: stopExact) }
         try Task.checkCancellation()
-        if !stopExact(), !result.isEmpty, result.isWatertight { return result }
+        if !stopExact(), !result.isEmpty, result.isWatertight {
+            // Blend curved faces while keeping right-angle box/cap edges crisp.
+            return result.smoothingNormals(forAnglesGreaterThan: .degrees(35))
+        }
         return try VolumeUnion.generate(solids)
     }
 }

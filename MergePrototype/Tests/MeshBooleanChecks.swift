@@ -50,6 +50,39 @@ struct MeshBooleanChecks {
         check("touching operands", touching.isWatertight && abs(touching.surfaceArea - 10) < 1e-6)
         let reversed = try MeshBoolean.unionMeshes([cube.inverted(), shifted])
         check("winding repair", abs(reversed.signedVolume - 1.5) < 1e-6)
+        let cylinder = Euclid.Mesh.cylinder(radius: 0.07, height: 0.18, slices: 32).flatteningNormals()
+        let smoothCylinder = try MeshBoolean.unionMeshes([cylinder, cylinder])
+        check("exact curved sides use smooth normals", smoothCylinder.polygons.contains { f in
+            abs(f.plane.normal.y) < 0.01 && f.vertices.contains { $0.normal.dot(f.plane.normal) < 0.9999 }
+        })
+        check("exact smoothing preserves cylinder volume", abs(smoothCylinder.signedVolume - cylinder.signedVolume) < 1e-9)
+        check("exact caps stay flat", smoothCylinder.polygons.filter { abs($0.plane.normal.y) > 0.99 }.allSatisfy { f in
+            f.vertices.allSatisfy { $0.normal.dot(f.plane.normal) > 0.9999 }
+        })
+        check("exact box edges stay crisp", identical.polygons.allSatisfy { f in f.vertices.allSatisfy { $0.normal.dot(f.plane.normal) > 0.9999 } })
+        checkSurface(smoothCylinder, label: "smooth cylinder")
+
+        // Independent rippled plane fixture checks fairing quality and its safety limits.
+        let grid = 13
+        let ripple = (0..<(grid * grid)).map { i in
+            Vector(Double(i % grid) * 0.1, Double(i / grid) * 0.1, (i % grid + i / grid).isMultiple(of: 2) ? 0.008 : -0.008)
+        }
+        var rippleTriangles: [SIMD3<Int32>] = []
+        for y in 0..<(grid - 1) { for x in 0..<(grid - 1) {
+            let a = Int32(x + y * grid), b = a + 1, c = a + Int32(grid), d = c + 1
+            rippleTriangles += [[a,b,d], [a,d,c]]
+        } }
+        let fair = try VolumeUnion.smoothPositions(ripple, triangles: rippleTriangles, step: 0.1)
+        let interior = (0..<ripple.count).filter { (2...10).contains($0 % grid) && (2...10).contains($0 / grid) }
+        let beforeRipple = interior.reduce(0) { $0 + pow(ripple[$1].z, 2) }
+        let afterRipple = interior.reduce(0) { $0 + pow(fair[$1].z, 2) }
+        check("surface fairing reduces stair-step roughness", afterRipple < beforeRipple * 0.64)
+        check("surface movement stays within quarter cell", zip(ripple, fair).allSatisfy { ($0 - $1).length <= 0.025000001 })
+        check("surface fairing never flips faces", rippleTriangles.allSatisfy { t in
+            let a = Int(t.x), b = Int(t.y), c = Int(t.z)
+            return (fair[b] - fair[a]).cross(fair[c] - fair[a]).dot((ripple[b] - ripple[a]).cross(ripple[c] - ripple[a])) > 0
+        })
+
         let rebuilt = try VolumeUnion.generate([cube, shifted])
         check("reconstruction closed", rebuilt.isWatertight)
         checkSurface(rebuilt, label: "reconstruction")

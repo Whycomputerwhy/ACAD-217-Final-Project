@@ -8,7 +8,10 @@ enum VolumeUnion {
     private static let minimumStep = 0.0005
     private static let isoLevel: Float = 0.47
     private static let intersectionMargin = 0.002
-    private static let normalSmoothingPasses = 8
+    private static let normalSmoothingPasses = 16
+    private static let surfaceSmoothingCycles = 4
+    private static let surfaceSmoothingFactors = [0.45, -0.47]
+    private static let maximumDisplacementInCells = 0.25
     private static let creaseAgreement = 0.25
     private struct Crossing { let x: Double; let delta: Int }
     private struct Sample { let position: Vector; let id: UInt32 }
@@ -175,39 +178,51 @@ enum VolumeUnion {
         // consistently oriented two-manifold before displaying the surface.
         guard edgeUses.values.allSatisfy({ $0.count == 2 && $0.winding == 0 }) else { throw MeshBoolean.Failure.invalidResult }
         edgeUses.removeAll()
-        let result = Euclid.Mesh(try shadingNormals(polygons))
-        guard !result.isEmpty, result.isWatertight else { throw MeshBoolean.Failure.invalidResult }
-        return result
+        // Optional fairing may never make an otherwise valid merge fail.
+        do {
+            let result = Euclid.Mesh(try shadingNormals(polygons, step: step))
+            if !result.isEmpty, result.isWatertight { return result }
+        } catch is CancellationError { throw CancellationError() }
+        catch { /* Use the original surface if optional fairing degenerates a face. */ }
+        let fallback = Euclid.Mesh(try shadingNormals(polygons, step: 0))
+        guard !fallback.isEmpty, fallback.isWatertight else { throw MeshBoolean.Failure.invalidResult }
+        return fallback
     }
 
     /// Derive lighting normals from the triangles actually rendered, not the
     /// coarse occupancy gradient (which can point through a nearby thin sheet).
-    private static func shadingNormals(_ polygons: [Polygon]) throws -> [Polygon] {
+    private static func shadingNormals(_ polygons: [Polygon], step: Double) throws -> [Polygon] {
         var vertexIDs: [Vector: Int] = [:]
-        var sums: [Vector] = []
+        var positions: [Vector] = []
         var triangles: [SIMD3<Int32>] = []
         var weights: [Double] = []
         triangles.reserveCapacity(polygons.count)
         weights.reserveCapacity(polygons.count)
         func id(_ point: Vector) -> Int {
             if let id = vertexIDs[point] { return id }
-            let id = sums.count
+            let id = positions.count
             vertexIDs[point] = id
-            sums.append(.zero)
+            positions.append(point)
             return id
         }
         for (index, face) in polygons.enumerated() {
             if index.isMultiple(of: 1024) { try Task.checkCancellation() }
             let p = face.vertices
             let a = id(p[0].position), b = id(p[1].position), c = id(p[2].position)
-            let weighted = (p[1].position - p[0].position).cross(p[2].position - p[0].position)
+            triangles.append([Int32(a), Int32(b), Int32(c)])
+        }
+        vertexIDs.removeAll()
+        if step > 0 { positions = try smoothPositions(positions, triangles: triangles, step: step) }
+        var sums = [Vector](repeating: .zero, count: positions.count)
+        for (index, t) in triangles.enumerated() {
+            if index.isMultiple(of: 1024) { try Task.checkCancellation() }
+            let a = Int(t.x), b = Int(t.y), c = Int(t.z)
+            let weighted = (positions[b] - positions[a]).cross(positions[c] - positions[a])
             sums[a] += weighted
             sums[b] += weighted
             sums[c] += weighted
-            triangles.append([Int32(a), Int32(b), Int32(c)])
             weights.append(weighted.length)
         }
-        vertexIDs.removeAll()
         var normals = sums.map { $0.normalized() }
         sums.removeAll()
         // Smooth only lighting normals over indexed adjacency. This removes
@@ -227,15 +242,70 @@ enum VolumeUnion {
         return try polygons.enumerated().map { index, face in
             if index.isMultiple(of: 1024) { try Task.checkCancellation() }
             let ids = triangles[index]
-            let vertices = face.vertices.enumerated().map { corner, vertex in
+            let a = positions[Int(ids.x)], b = positions[Int(ids.y)], c = positions[Int(ids.z)]
+            let faceNormal = (b - a).cross(c - a).normalized()
+            let vertices = face.vertices.enumerated().map { corner, _ in
                 let smooth = normals[Int(ids[corner])]
                 // Preserve a crease when the smoothed normal would face away.
-                let normal = smooth.dot(face.plane.normal) > creaseAgreement ? smooth : face.plane.normal
-                return Vertex(vertex.position, normal)
+                let id = Int(ids[corner])
+                let normal = smooth.dot(faceNormal) > creaseAgreement ? smooth : faceNormal
+                return Vertex(positions[id], normal)
             }
             guard let result = Polygon(vertices) else { throw MeshBoolean.Failure.invalidResult }
             return result
         }
+    }
+
+    /// Bounded Taubin-style fairing removes voxel stair steps without subdivision.
+    /// Local backtracking rejects flips; connected components/indices never change.
+    static func smoothPositions(_ original: [Vector], triangles: [SIMD3<Int32>], step: Double) throws -> [Vector] {
+        var positions = original
+        let limit = step * maximumDisplacementInCells
+        var counts = [Double](repeating: 0, count: positions.count)
+        for t in triangles {
+            counts[Int(t.x)] += 2; counts[Int(t.y)] += 2; counts[Int(t.z)] += 2
+        }
+        for _ in 0..<surfaceSmoothingCycles {
+            for factor in surfaceSmoothingFactors {
+                var sums = [Vector](repeating: .zero, count: positions.count)
+                for (i, t) in triangles.enumerated() {
+                    if i.isMultiple(of: 1024) { try Task.checkCancellation() }
+                    let a = Int(t.x), b = Int(t.y), c = Int(t.z)
+                    sums[a] += positions[b] + positions[c]
+                    sums[b] += positions[a] + positions[c]
+                    sums[c] += positions[a] + positions[b]
+                }
+                var moves = [Vector](repeating: .zero, count: positions.count)
+                for i in positions.indices where counts[i] > 0 {
+                    let proposed = positions[i] + (sums[i] / counts[i] - positions[i]) * factor
+                    let displacement = proposed - original[i]
+                    let bounded = displacement.length > limit ? original[i] + displacement.normalized() * limit : proposed
+                    moves[i] = bounded - positions[i]
+                }
+                sums.removeAll()
+                var accepted: [Vector]?
+                for _ in 0..<12 {
+                    try Task.checkCancellation()
+                    let next = positions.indices.map { positions[$0] + moves[$0] }
+                    var reduce = [Bool](repeating: false, count: positions.count)
+                    var valid = true
+                    for (i, t) in triangles.enumerated() {
+                        if i.isMultiple(of: 1024) { try Task.checkCancellation() }
+                        let a = Int(t.x), b = Int(t.y), c = Int(t.z)
+                        let reference = (original[b] - original[a]).cross(original[c] - original[a])
+                        let face = (next[b] - next[a]).cross(next[c] - next[a])
+                        if face.dot(reference) <= reference.lengthSquared * 0.05 {
+                            valid = false; reduce[a] = true; reduce[b] = true; reduce[c] = true
+                        }
+                    }
+                    if valid { accepted = next; break }
+                    for i in positions.indices where reduce[i] { moves[i] *= 0.5 }
+                }
+                if let accepted { positions = accepted }
+            }
+        }
+        guard Set(positions).count == positions.count else { return original }
+        return positions
     }
 
 }

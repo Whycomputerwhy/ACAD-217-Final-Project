@@ -65,6 +65,7 @@ import simd
 
         // Exercise a mesh with more than 65,535 vertices and smooth normals.
         let denseMesh = Euclid.Mesh.sphere(radius: 0.14, slices: 384, stacks: 192)
+        precondition(denseMesh.polygons.contains { face in face.vertices.contains { $0.normal.dot(face.plane.normal) < 0.999999 } }, "Dense fixture must exercise smooth normals")
         let denseEntity = try await RealityMeshBridge.entity(from: denseMesh)
         let denseSnapshot = try StudioExport.captureMerged(denseEntity, relativeTo: denseEntity)
         precondition(denseSnapshot.reduce(0) { $0 + $1.positions.count } > 65_535)
@@ -122,6 +123,9 @@ import simd
         precondition(mesh.isWatertight && abs(mesh.signedVolume / expected.signedVolume-1)<0.0001)
         precondition(mesh.triangulate().polygons.count == expected.triangulate().polygons.count)
         precondition(mesh.polygons.allSatisfy { face in face.vertices.allSatisfy { $0.normal.length.isFinite && $0.normal.dot(face.plane.normal)>0 } })
+        if expected.polygons.contains(where: { face in face.vertices.contains { $0.normal.dot(face.plane.normal) < 0.999999 } }) {
+            precondition(mesh.polygons.contains { face in face.vertices.contains { $0.normal.dot(face.plane.normal) < 0.999999 } }, "Export must retain smooth normals instead of flattening them")
+        }
         precondition(materialCounts(entity).z == 0, "The merged model must use an untextured white material")
     }
 }
