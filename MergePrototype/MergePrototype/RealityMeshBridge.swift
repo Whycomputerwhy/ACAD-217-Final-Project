@@ -62,12 +62,12 @@ enum RealityMeshBridge {
         lining.emissiveColor = .init(color: color(StudioVisualSettings.emissionRGB))
         lining.emissiveIntensity = StudioVisualSettings.emissionIntensity
         entity.model?.materials = [lining]
-        entity.components.set(DynamicLightShadowComponent(castsShadow: true))
+        entity.components.set(DynamicLightShadowComponent(castsShadow: false))
         entity.name = "InteriorSurface"
         return entity
     }
 
-    private static func color(_ rgb: SIMD3<Float>) -> SpotLightComponent.Color {
+    private static func color(_ rgb: SIMD3<Float>) -> PointLightComponent.Color {
         .init(red: CGFloat(rgb.x), green: CGFloat(rgb.y), blue: CGFloat(rgb.z), alpha: 1)
     }
 
@@ -92,30 +92,50 @@ enum RealityMeshBridge {
         return material
     }
 
+    static func applyImageBasedLighting(to entity: Entity, source: Entity?) {
+        if entity.components.has(ModelComponent.self), let source {
+            entity.components.set(ImageBasedLightReceiverComponent(imageBasedLight: source))
+        } else {
+            entity.components.remove(ImageBasedLightReceiverComponent.self)
+        }
+        for child in entity.children { applyImageBasedLighting(to: child, source: source) }
+    }
+
+    static func setPresentationOpacity(_ opacity: Float?, on branches: [Entity]) {
+        for branch in branches {
+            if let opacity { branch.components.set(OpacityComponent(opacity: opacity)) }
+            else { branch.components.remove(OpacityComponent.self) }
+        }
+    }
+
+    /// Explicitly unregister custom lights instead of relying on a disabled parent
+    /// to restore the renderer's automatic Normal lighting.
+    static func removeInteriorLights(from root: Entity) {
+        func strip(_ entity: Entity) {
+            entity.components.remove(PointLightComponent.self)
+            entity.components.remove(SpotLightComponent.self)
+            entity.components.remove(SpotLightComponent.Shadow.self)
+            for child in entity.children { strip(child) }
+        }
+        for light in root.children { strip(light) }
+        root.children.removeAll()
+    }
+
     /// Entry-heading space, in meters. No tracking, animation or interaction state.
     static func interiorLights(clearance: Float, extent: Float) -> [Entity] {
         let spread = StudioVisualSettings.lightSpread(clearance: clearance)
         let intensity = StudioVisualSettings.lightIntensity(clearance: clearance)
         let radius = StudioVisualSettings.lightReach(extent: extent)
-        let key = Entity()
-        key.name = "InsideWarmKey"
-        key.position = StudioVisualSettings.key.offset * spread
-        key.orientation = simd_quatf(from: [0, 0, -1], to: simd_normalize(StudioVisualSettings.keyTarget * clearance - key.position))
-        key.components.set(SpotLightComponent(color: color(StudioVisualSettings.key.rgb),
-            intensity: intensity * StudioVisualSettings.key.strength,
-            innerAngleInDegrees: StudioVisualSettings.keyInnerAngle,
-            outerAngleInDegrees: StudioVisualSettings.keyOuterAngle, attenuationRadius: radius))
-        if StudioVisualSettings.keyCastsShadows {
-            var shadow = SpotLightComponent.Shadow()
-            // The wall has no thickness: render both faces into the shadow map.
-            shadow.cullModeOverride = .some(.none)
-            key.components.set(shadow)
-        }
-        var lights = [key]
-        for (name, spec) in [("InsideWarmFill", StudioVisualSettings.fill), ("InsideAmberRim", StudioVisualSettings.rim)] {
+        var lights: [Entity] = []
+        for (name, spec) in [("InsideUplightLeft", StudioVisualSettings.uplightLeft),
+                             ("InsideUplightRight", StudioVisualSettings.uplightRight),
+                             ("InsideUplightBack", StudioVisualSettings.uplightBack),
+                             ("InsideOverheadFill", StudioVisualSettings.overheadFill)] {
             let light = Entity()
             light.name = name
             light.position = spec.offset * spread
+            // Omnidirectional sources have no cone boundary or circular projection.
+            // Their separated low positions create broad, overlapping upward gradients.
             light.components.set(PointLightComponent(color: color(spec.rgb), intensity: intensity * spec.strength, attenuationRadius: radius))
             lights.append(light)
         }

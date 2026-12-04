@@ -24,11 +24,11 @@ enum StudioVisualSettings {
     static let surfaceOpacity: Float = 0.12
     static let surfaceRoughness: Float = 0.9
 
-    // Inside material / palette. The lining remains a white material.
-    static let backdropRGB = SIMD3<Float>(0.025, 0.016, 0.010)
-    static let liningRoughness: Float = 0.82
-    static let emissionRGB = SIMD3<Float>(1, 0.72, 0.5)
-    static let emissionIntensity: Float = 0.012
+    // Inside: broad warm-white uplighting, not a forward-facing cone.
+    static let backdropRGB = SIMD3<Float>(0.035, 0.029, 0.025)
+    static let liningRoughness: Float = 0.88
+    static let emissionRGB = SIMD3<Float>(1, 0.97, 0.92)
+    static let emissionIntensity: Float = 0.018
 
     struct InteriorLight {
         let offset: SIMD3<Float> // Multiples of the clearance-derived spread.
@@ -36,20 +36,18 @@ enum StudioVisualSettings {
         let strength: Float
     }
     // Fixed in entry-heading space: +X right, +Y up, -Z forward.
-    static let key = InteriorLight(offset: [-0.65, 0.85, 0.35], rgb: [1, 0.76, 0.5], strength: 1.4)
-    static let fill = InteriorLight(offset: [0.6, -0.12, 0.2], rgb: [1, 0.9, 0.75], strength: 0.07)
-    static let rim = InteriorLight(offset: [0.35, 0.5, -0.7], rgb: [1, 0.49, 0.22], strength: 0.28)
-    static let lightSpreadFraction: Float = 0.42
-    static let lightSpreadLimit: Float = 1.6
+    // Three separated sources below the eye wash upper surfaces from underneath.
+    static let uplightLeft = InteriorLight(offset: [-0.70, -0.80, 0.45], rgb: [1, 0.94, 0.86], strength: 1.2)
+    static let uplightRight = InteriorLight(offset: [0.70, -0.65, -0.25], rgb: [0.92, 0.96, 1], strength: 0.8)
+    static let uplightBack = InteriorLight(offset: [0.05, -0.55, -0.75], rgb: [1, 0.89, 0.76], strength: 0.5)
+    static let overheadFill = InteriorLight(offset: [0, 0.45, 0.25], rgb: [1, 0.98, 0.94], strength: 0.18)
+    static let lightSpreadFraction: Float = 0.6
+    static let lightSpreadLimit: Float = 6
     static let lumensPerClearanceSquared: Float = 1_200
-    static let minimumLumens: Float = 50
-    static let maximumLumens: Float = 20_000
+    static let minimumLumens: Float = 0.01
+    static let maximumLumens: Float = 1_000_000
     static let lightReachFactor: Float = 1.25
     static let minimumLightReach: Float = 2
-    static let keyTarget = SIMD3<Float>(0, 0.12, -1) // Multiples of clearance.
-    static let keyInnerAngle: Float = 32 // Degrees.
-    static let keyOuterAngle: Float = 62
-    static let keyCastsShadows = true
 
     // DERIVED: source root and workbench root remain scale 1 for interaction.
     static var workbenchWidth: Float { originalWorkbenchWidth * editorScale }

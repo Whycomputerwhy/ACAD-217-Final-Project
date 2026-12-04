@@ -26,10 +26,10 @@ struct PresentationCleanupChecks {
                 precondition(originals.allSatisfy { $0.parent == nil }, "Old objects must be detached")
                 precondition(shadows.children.isEmpty, "Old shadow copies must be detached")
                 lights.children.removeAll()
-                for _ in 0..<3 { lights.addChild(Entity()) }
-                precondition(lights.children.count == 3, "Re-entering Inside must not accumulate lights")
+                for _ in 0..<4 { lights.addChild(Entity()) }
+                precondition(lights.children.count == 4, "Re-entering Inside must not accumulate lights")
             }
         }
-        print("PASS: 40 source-to-Boolean replacements; no original clones or stale shadows; exactly three Inside lights")
+        print("PASS: 40 source-to-Boolean replacements; no original clones or stale shadows; exactly four Inside lights")
     }
 }

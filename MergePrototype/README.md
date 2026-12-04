@@ -6,7 +6,17 @@ Updated: 2026-12-04
 
 visionOS tabletop composition prototype. Sixteen bundled USDZ assets in two groups can be arranged on a 0.4 × 0.4 m white grid with a 12% translucent white base. New objects normalize to a 0.224 m longest axis. Large presents a live 52.5× copy in the distance with the selected HDRI. **Merge generates a closed union surface, with a pure-white, double-sided material.** Return to Edit restores the original objects. Physical wall thickness is not implemented. Export saves both the unmerged composition and merged mesh as USDZ files inside one ZIP.
 
-## Latest change: visible modal tutorial and full-width Edit controls
+## Latest change: broad Inside uplighting and Normal lighting cleanup
+
+Inside's yellow forward spotlight is replaced by four distributed warm-white/neutral point lights: three below the entry eye for upward surface gradients and one weaker overhead fill. No spotlight cone or dynamic shadow map remains. The lining is slightly rougher (0.88) with restrained near-white emission (0.018). Light separation can grow to 6 m; squared-clearance intensity now has a higher cap so the greatly enlarged interior does not inherit the old 20,000 lm ceiling. The intended result is broad readable curvature, ridges and connections rather than a yellow disk on the forward wall.
+
+**Return to Edit from Inside still returns to Normal.** The user clarified that this is desired; the issue is suspected darkening of all objects afterward. A briefly considered retained-Inside editing flow was discarded before commit. Exit now explicitly removes PointLightComponent/legacy spotlight-shadow components and detaches the old rig children instead of only disabling their parent. After restoring original source visibility, receiver state is reapplied and parent opacity is reconciled with actual tutorial state, removing obsolete dimming while preserving a genuine active tutorial. Original materials/transforms remain intact. No normal-lighting preset or background-mode change was added.
+
+Device Release compilation and the optimized host export suite passed without launching a simulator. Four-light placement/containment checks and 20 production-helper exit cleanups passed: no old light registrations, stale IBL receivers or parent opacity remained; source material/transform stayed unchanged. All-asset original/merged exports, dense normals and cancellation also passed. A small SceneKit architectural fixture was visually inspected for the new gradients; it is an exposure-calibrated diagnostic, not a headset screenshot. The user's exact darkening symptom has not been reproduced, so actual Normal recovery and Inside brightness still need observation on their runtime.
+
+Current recipe, formulas, complete parameter inventory, layer/exit order, tuning and validation limits are in [Docs/PresentationTuning.md](Docs/PresentationTuning.md).
+
+## Previous change: visible modal tutorial and full-width Edit controls
 
 The tour's first card now prefers the right side of Objects. Its third/fourth/fifth cards sit much lower, inward beside Edit; the workbench card is also lower. Directional pointers follow these placements. Every step is clamped to the tracked view's reading cone and comfortable depth. Cards stay stable while reading/pressing buttons, but a substantial turn/walk recovers an out-of-view card. Menu/workbench centers are unaffected.
 

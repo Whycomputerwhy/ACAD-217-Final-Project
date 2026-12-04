@@ -1,36 +1,33 @@
-# Tabletop scale and classical Inside lighting
+# Tabletop scale and Inside structure lighting
 
-For the later modal tutorial dimming, adaptive card placement, and temporary input lock, see [TutorialPresentation.md](TutorialPresentation.md). The scene fade is separate from the lighting/material controls below.
-
-Subsequent menu update: the menus now face the tracked viewer around fixed visual centers. Static tilt remains only the initial/fallback pose used to derive the Objects center. See the latest README change entry for viewer-facing transforms, dynamic Delete bounds and the five-step tutorial.
+For modal tutorial dimming, adaptive card placement and temporary input lock, see [TutorialPresentation.md](TutorialPresentation.md). Its focus fade is separate from the light/material controls below.
 
 ## Visual intent
 
-The editor is a compact 40 cm square with a faint white wash behind its grid. Newly created objects have a 22.4 cm longest axis; preview cards retain their previous size. The distant Large composition now grows to 3.5× the historical world size despite the smaller editor models (twice the previous 1.75× setting), with three times the previous horizontal viewing distance. Its true lowest mesh point sits on detected ground near the entry viewpoint. Inside remains twice Large.
+The editor is a 40 cm grid with a faint white base; new objects have a 22.4 cm longest axis. Large is a distant, grounded 52.5× presentation; Inside uses an inward-facing white shell at 105×. Inside should make the object's internal curvature, ridges and connections readable as an enclosing space. Broad overlapping light from below replaces the previous yellow forward spotlight. Warm-white and near-neutral tints keep the lining recognizable as white.
 
-Inside uses golden light from high left, weak warm fill and an amber edge light against a dark umber background. Broad planes should read as illuminated masses with darker recesses, rather than a uniformly glowing white cavity. No bloom, noise, texture, animation or exposure post-process is added. This is a local lighting treatment; its appearance depends on the merged shape, surface normals and entry direction.
+Return to Edit from Inside **still returns to Normal**. The user clarified that this mode change is correct; the concern is all objects becoming dark afterward. Do not retain the Inside environment/snapshot as an editing backdrop. The fix explicitly clears the interior light registrations and restores Normal receiver/focus state after the original objects become visible.
 
 ## System breakdown
 
-| Stage | Visible role | Inputs | Process | Output | Feeds into |
+| Stage | Visible role | Inputs | Process / formula | Output | Feeds into |
 | --- | --- | --- | --- | --- | --- |
-| Editor sizing | Smaller physical workspace | Baseline dimensions, editorScale | Multiply mesh/normalizer dimensions; leave roots at scale 1 | Meter-sized grid and sources | Drag/snap, Boolean, export |
-| White wash | Makes the working area legible | Surface opacity, roughness, width | Flat transparent white PBR plane below grid; no depth writes | Subtle lit background | Existing workbench HDRI/system lighting |
-| Distant composition | Monumental presentation | Source bounds, largeHeightMultiplier, previousLargeGrowth, editorScale | Compensated magnification, three-times prior distance and bounds clearance | Distant Large copy | Ground alignment, HDRI and shadows |
-| Ground alignment | Stable footing | Floor extent rectangles, entry eye, cached mesh vertices/minima | Select nearby floor; translate the complete group so its lowest vertex touches ground | Grounded Large and matching shadows | Final presentation |
-| Night orientation | Rotated initial panorama | HDRI.yaw | Assign identical yaw to the sky and rotation-inheriting IBL | +90° Night backdrop/lighting | Native PBR illumination |
-| Interior geometry | Physically readable cavity | Existing closed Boolean surface and InteriorSample | Invert winding/normals; white rough material | Inward-facing lining | Warm rig and shadows |
-| Entry frame | Stable lighting relative to the form | Current eye position and horizontal entry heading | Capture translation/yaw once per entry | Fixed world-space rig | All three lights |
-| Warm key | Principal bright planes and shadows | Clearance, key palette, cone/aim | One upper-left spotlight with a two-sided shadow map | Directional gold illumination | PBR lining |
-| Fill and rim | Readable shade and amber edges | Clearance, fill/rim palette | Two much weaker point lights | Secondary form cues | PBR lining |
-| Background/emission | Quiet backdrop, minimum recess readability | Umber background, small warm emission | Inward unlit sky plus low lining emission | Dark surround with restrained shadow floor | Native RealityKit rendering |
+| Editor sizing | Compact workspace | Baseline dimensions, editorScale | Scale geometry/normalizers; retain meter-scale roots | 0.4 m grid, 0.224 m sources | Drag/snap, Merge, export |
+| White wash | Legible working area | Opacity/roughness/width | Flat transparent lit plane below grid; no depth writes | Subtle white background | Workbench lighting |
+| Large | Monumental distant composition | Source bounds, scale, entry viewpoint, floor extents | 52.5×; triple previous reference distance; align lowest actual point to floor | Grounded distant models and matching shadows | Selected HDRI |
+| Inside shell | Readable inner surfaces | Closed union and InteriorSample | Invert winding/normals; rough white material | Inward lining | Four local lights |
+| Entry frame | Stable environmental lighting | Entry eye and horizontal heading | Capture translation/yaw once; positions in meters | World-fixed rig | All lights |
+| Lower wash | Broad upward form cues | Three low offsets, warm-white/neutral palettes | Three omnidirectional point lights; no spotlight cone | Overlapping curved-surface gradients | White PBR lining |
+| Upper fill | Readable lower/recessed surfaces | Weaker upper offset | Fourth point light | Low-contrast fill without flattening the main wash | Lining |
+| Background/emission | Quiet surround and readable recesses | Warm-gray backdrop, low emission | Unlit inward sky plus tiny near-white lining emission | Shadow floor | Native PBR rendering |
+| Exit cleanup | Initial Normal appearance after inspection | Interior rig, original source subtree, focus state | Remove light components/entities, clear explicit IBL receivers, reconcile parent opacity | Normal/system illumination with unchanged materials | Editing |
 
 ## Formula map
 
-All geometric coordinates are meters, Y-up. The grid lies in workbench XZ; the workbench and each source root retain scale 1. The lighting frame starts at the entry eye position, with +X to the right, +Y up, -Z along the entry's horizontal heading. It then remains world-fixed. There is no time variable, random seed, simulation or head-following update.
+Coordinates are meters, Y-up. Workbench XZ is the grid plane. Interaction roots remain scale 1. The Inside lighting frame starts at the entry eye: +X right, +Y up, -Z along the captured horizontal heading. The rig/model stay world-fixed while the user turns or walks. There is no animation, random seed or head-following light.
 
 ```
-width = originalWorkbenchWidth × editorScale = 0.40 m
+width = originalWorkbenchWidth × editorScale = 0.4 m
 modelExtent = originalModelExtent × editorScale = 0.224 m
 normalizerScale = modelExtent / importedLongestAxis
 gridPitch = width / gridDivisions = 0.04 m
@@ -38,11 +35,9 @@ menuInset = (originalWorkbenchWidth − width) / 2 = 0.05 m
 largeGrowth = previousLargeGrowth × largeHeightMultiplier = 3.5
 largeScale = originalLargeScale × largeGrowth / editorScale = 52.5
 insideScale = largeScale × insideToLarge = 105
-actualLargeExtent = 0.224 × 52.5 = 11.76 m (single default object)
 previousDistance = max(centerDistance, deskEdge + gap + projectedHalf / largeHeightMultiplier)
 largeDistance = max(previousDistance × distanceMultiplier, deskEdge + gap + projectedHalf)
 largeRootY = selectedFloorY − minimumTransformedMeshY
-shadowRootY = minimumTransformedMeshY
 nightYaw = +π/2; dayYaw = galaxyYaw = 0
 c = InteriorSample.clearance × insideScale
 spread = min(lightSpreadLimit, c × lightSpreadFraction)
@@ -50,98 +45,87 @@ baseLumens = clamp(lumensPerClearanceSquared × c², minimumLumens, maximumLumen
 lightPosition = entryEye + entryYaw × (light.offset × spread)
 lightLumens = baseLumens × light.strength
 lightReach = max(minimumLightReach, insideBoundsDiagonal × lightReachFactor)
-keyDirection = normalize(keyTarget × c − key.offset × spread)
 ```
 
-`c` is the radius of local interior clearance around the selected entry point. All light offsets stay below `0.5c` at the defaults, avoiding a fixed minimum spread that could place lights outside a narrow cavity. Squared-clearance intensity compensates approximately for inverse-square illumination when the object scale changes, with brightness bounds. Large placement still protects a conservative half-meter workbench/menu envelope and leaves a 1 m gap; larger footprints move farther away as needed. The base centerDistance is 3.6 m before the new three-times distance multiplier; minimum initial center distance is therefore 10.8 m. Ground candidates are horizontal floor extent rectangles near/beneath the captured entry eye, not the distant model footprint. Initial fallback height is zero; later missing detections retain known ground. Per-object minima are recomputed only for an edited object; the complete group translates together. Plane refinements below 5 mm are ignored.
+`c` is local interior clearance around the chosen entry point. Default offsets stay within `0.70c`, keeping all emitters within its inscribed sphere. Three emitters sit below that point, one above. Squared-clearance intensity approximately compensates inverse-square illumination as the object grows; the raised cap avoids the previous 20,000 lm ceiling underlighting the now much larger Inside. Very small cavities no longer inherit the old 50 lm minimum. Spread can reach 6 m instead of clustering within 1.6 m of the eye in a large space.
 
-The lighting/material pipeline uses native PBR shading and native color conversion/tone mapping. Background is opaque. The workbench white plane uses standard transparent blending and disabled depth writes; the grid remains above it. Warm lining emission adds a small floor to the shadows rather than replacing the lights.
+These are point lights with smooth spatial falloff, **not physical area lights or baked global illumination**. No spotlight/cone or dynamic shadow map is used. This removes the circular forward projection and avoids a dense-mesh shadow pass. Overlapping normal/distance gradients provide the soft form cues; occluded cavities do not receive true indirect bounce or shadowed GI. Native RealityKit performs PBR/color conversion/tone mapping. No application exposure adjustment, bloom or post-process is added.
 
 ## Complete variable inventory
 
-All new runtime art controls are together in `StudioVisualSettings` near the top of `StudioViewMode.swift`. Ranges below are tuning guidance, not UI limits. Derived values above are intentionally not independent controls.
+Runtime visual controls are together in `StudioVisualSettings` at the top of `StudioViewMode.swift`; placement constants are in `LargeViewPlacement` in the same file. Ranges below are tuning guidance/units, not new UI sliders. Derived quantities above are not independent controls.
 
-| Parameter | Group | Default | Useful range / units | Visible effect / consumer |
-| --- | --- | --- | --- | --- |
-| originalWorkbenchWidth | Composition baseline | 0.5 | m; historical baseline | Source for workbenchWidth and menuInset |
-| originalModelExtent | Composition baseline | 0.28 | m; historical baseline | Source normalizer |
-| editorScale | Composition | 0.8 | 0.6–1 | Workbench/source size together; Large compensation |
-| originalLargeScale | Composition baseline | 12 | ratio; historical baseline | Source for largeScale |
-| previousLargeGrowth | Composition baseline | 1.75 | Historical ratio | Previous actual Large growth |
-| largeHeightMultiplier | Composition | 2 | 1–3 ratio | Uniform new enlargement; reference footprint compensation for distance |
-| largeSkyRadius | Composition | 180 | m; keep beyond farthest geometry | Large panorama sphere coverage |
-| LargeViewPlacement.centerDistance | Placement baseline | 3.6 | m | Prior minimum distance before tripling |
-| LargeViewPlacement.distanceMultiplier | Placement | 3 | 1–5 ratio | Horizontal center distance versus previous composition placement |
-| LargeViewPlacement.workbenchHalfExtent | Placement | 0.5 | m | Conservative editor/menu protection envelope |
-| LargeViewPlacement.gap | Placement | 1 | m | Minimum additional separation from editor |
-| LargeViewPlacement.floorUpdateTolerance | Placement | 0.005 | m | Ground refinement threshold |
-| AppModel.HDRI.yaw | Environment | Night +π/2, others 0 | Radians | Synchronized sky/IBL orientation |
-| insideToLarge | Composition | 2 | 1–3 | Inside magnification relative to Large |
-| gridDivisions | Grid | 10 | 5–20 integer | Number of intervals across width |
-| gridLineWidth | Grid | 0.00096 | 0.0005–0.002 m | Line width |
-| gridLineThickness | Grid | 0.0005 | 0.0002–0.001 m | Line geometry thickness |
-| gridLineHeight | Grid | 0.00075 | m | Center of grid lines; keep top at snap height 0.001 m |
-| gridMajorInterval | Grid | 5 | 1–10 integer, >0 | Period of stronger lines |
-| gridMajorOpacity | Grid | 0.78 | 0–1 | Major grid visibility |
-| gridMinorOpacity | Grid | 0.46 | 0–1 | Minor grid visibility |
-| surfaceHeight | Surface | 0.0002 | m; above origin, below grid | White plane placement, avoids coplanar flicker |
-| surfaceOpacity | Surface | 0.12 | 0.05–0.25 | Strength of white wash |
-| surfaceRoughness | Surface | 0.9 | 0.7–1 | Diffuse rather than glossy white wash |
-| backdropRGB | Inside material | (0.025,0.016,0.010) | sRGB 0–1 per channel | Dark warm surround |
-| liningRoughness | Inside material | 0.82 | 0.6–1 | Broad, soft highlights on white lining |
-| emissionRGB | Inside material | (1,0.72,0.5) | sRGB 0–1 per channel | Warm shadow floor |
-| emissionIntensity | Inside material | 0.012 | 0–0.03 | Minimum recess visibility; too high flattens contrast |
-| key.offset | Lighting | (-0.65,0.85,0.35) | Spread multiples; keep length × lightSpreadFraction <1 | High-left key position |
-| key.rgb | Lighting | (1,0.76,0.5) | sRGB 0–1 per channel | Golden principal illumination |
-| key.strength | Lighting | 1.4 | 0.5–2 | Main light brightness relative to baseLumens |
-| fill.offset | Lighting | (0.6,-0.12,0.2) | Spread multiples; same containment rule | Low-right fill position |
-| fill.rgb | Lighting | (1,0.9,0.75) | sRGB 0–1 per channel | Restrained warm fill |
-| fill.strength | Lighting | 0.07 | 0.02–0.15 | Shadow readability; key/fill default intensity ratio 20:1 |
-| rim.offset | Lighting | (0.35,0.5,-0.7) | Spread multiples; same containment rule | Forward-right amber light position |
-| rim.rgb | Lighting | (1,0.49,0.22) | sRGB 0–1 per channel | Amber edge tint |
-| rim.strength | Lighting | 0.28 | 0.1–0.5 | Secondary edge separation |
-| lightSpreadFraction | Lighting layout | 0.42 | 0.2–0.6; respect offset containment | Separation of lights around entry point |
-| lightSpreadLimit | Lighting layout | 1.6 | 0.5–3 m | Caps light separation in very large interiors |
-| lumensPerClearanceSquared | Lighting exposure | 1200 | 500–2000 lm/m² | Brightness as cavity size changes |
-| minimumLumens | Lighting exposure | 50 | 0–100 lm | Small-cavity brightness floor |
-| maximumLumens | Lighting exposure | 20000 | 10000–40000 lm | Large-cavity brightness cap before per-light strength |
-| lightReachFactor | Lighting layout | 1.25 | 1–2 × bounds diagonal | Attenuation reach across whole model |
-| minimumLightReach | Lighting layout | 2 | 1–4 m | Minimum local attenuation radius |
-| keyTarget | Lighting direction | (0,0.12,-1) | Clearance multiples; noncoincident with key | Slightly elevated forward focus |
-| keyInnerAngle | Lighting direction | 32 | 20–45 degrees | Bright center of key beam |
-| keyOuterAngle | Lighting direction | 62 | 50–90 degrees, >inner | Beam falloff width |
-| keyCastsShadows | Lighting/performance | true | Boolean | One shadow map for structural depth; fill/rim do not cast shadows |
+| Variable | Group | Default | Range / units | Visual effect | Used by |
+| --- | --- | --- | --- | --- | --- |
+| originalWorkbenchWidth | Baseline | 0.5 | m | Prior grid width | Sizing/menu inset |
+| originalModelExtent | Baseline | 0.28 | m | Prior source longest axis | Normalization |
+| editorScale | Composition | 0.8 | 0.6–1 ratio | Grid/source sizes together | Editor and Large compensation |
+| originalLargeScale | Baseline | 12 | ratio | Prior magnification | largeScale |
+| previousLargeGrowth | Baseline | 1.75 | ratio | Previous actual growth | largeGrowth |
+| largeHeightMultiplier | Composition | 2 | 1–3 ratio | Uniform enlargement | Large/Inside, reference footprint |
+| largeSkyRadius | Composition | 180 | m | Distant sky coverage | Large sky |
+| insideToLarge | Composition | 2 | 1–3 ratio | Interior magnification | Inside |
+| gridDivisions | Grid | 10 | positive integer | Intervals across width | Grid mesh |
+| gridLineWidth | Grid | 0.00096 | m | Stroke width | Grid mesh |
+| gridLineThickness | Grid | 0.0005 | m | Thin line geometry | Grid mesh |
+| gridLineHeight | Grid | 0.00075 | m | Keep top at snap height 0.001 m | Grid mesh |
+| gridMajorInterval | Grid | 5 | positive integer | Strong-line period | Grid opacity |
+| gridMajorOpacity | Grid | 0.78 | 0–1 | Strong lines | Grid opacity |
+| gridMinorOpacity | Grid | 0.46 | 0–1 | Secondary lines | Grid opacity |
+| surfaceHeight | Surface | 0.0002 | m | White plane below lines | Workbench base |
+| surfaceOpacity | Surface | 0.12 | 0.05–0.25 | White wash strength | Workbench base |
+| surfaceRoughness | Surface | 0.9 | 0.7–1 | Diffuse surface | Workbench base |
+| backdropRGB | Inside material | (0.035,0.029,0.025) | sRGB 0–1/channel | Dark warm-gray surround | Inside sky |
+| liningRoughness | Inside material | 0.88 | 0.6–1 | Suppress sharp glossy highlights | Lining PBR |
+| emissionRGB | Inside material | (1,0.97,0.92) | sRGB 0–1/channel | Near-white recess floor | Lining PBR |
+| emissionIntensity | Inside material | 0.018 | 0–0.03 | Minimum readability; too much flattens form | Lining PBR |
+| uplightLeft.offset | Light layout | (-0.70,-0.80,0.45) | spread multiples | Low left principal light | Left point light |
+| uplightLeft.rgb | Light palette | (1,0.94,0.86) | sRGB 0–1/channel | Subtle warm-white | Left point light |
+| uplightLeft.strength | Light gain | 1.2 | 0.5–2 ratio | Principal upward brightness | Left point light |
+| uplightRight.offset | Light layout | (0.70,-0.65,-0.25) | spread multiples | Low right complementary light | Right point light |
+| uplightRight.rgb | Light palette | (0.92,0.96,1) | sRGB 0–1/channel | Neutral balance against yellow tint | Right point light |
+| uplightRight.strength | Light gain | 0.8 | 0.3–1.5 ratio | Secondary upward wash | Right point light |
+| uplightBack.offset | Light layout | (0.05,-0.55,-0.75) | spread multiples | Low forward/backside separation | Back point light |
+| uplightBack.rgb | Light palette | (1,0.89,0.76) | sRGB 0–1/channel | Mild warmth on secondary planes | Back point light |
+| uplightBack.strength | Light gain | 0.5 | 0.2–1 ratio | Rear structure readability | Back point light |
+| overheadFill.offset | Light layout | (0,0.45,0.25) | spread multiples | Upper fill position | Upper point light |
+| overheadFill.rgb | Light palette | (1,0.98,0.94) | sRGB 0–1/channel | Near-white fill | Upper point light |
+| overheadFill.strength | Light gain | 0.18 | 0.05–0.4 ratio | Lower-surface/recess visibility | Upper point light |
+| lightSpreadFraction | Light layout | 0.6 | 0.3–0.7 ratio | Separate sources; keep offset norm × fraction <1 | Light positions |
+| lightSpreadLimit | Light layout | 6 | m | Avoid a tiny eye-local cluster in huge models | Light positions |
+| lumensPerClearanceSquared | Light exposure | 1200 | lm/m² | Size-compensated scene brightness | All point lights |
+| minimumLumens | Light exposure | 0.01 | lm | Tiny-cavity floor | All point lights |
+| maximumLumens | Light exposure | 1000000 | lm | High cap for enlarged interiors | All point lights |
+| lightReachFactor | Light layout | 1.25 | × bounds diagonal | Reach across whole form | Attenuation radius |
+| minimumLightReach | Light layout | 2 | m | Minimum radius | Attenuation radius |
+| LargeViewPlacement.centerDistance | Placement baseline | 3.6 | m | Prior minimum before tripling | Large placement |
+| LargeViewPlacement.distanceMultiplier | Placement | 3 | ratio | Distance versus previous-size footprint | Large placement |
+| LargeViewPlacement.workbenchHalfExtent | Placement | 0.5 | m | Conservative editor protection | Large clearance |
+| LargeViewPlacement.gap | Placement | 1 | m | Extra workspace separation | Large clearance |
+| LargeViewPlacement.floorUpdateTolerance | Placement | 0.005 | m | Ignore tiny detected-floor jitter | Floor refinement |
+| AppModel.HDRI.yaw | Environment | Night +π/2, others 0 | radians | Matching panorama/IBL orientation | Large sky and IBL |
 
-The cuboid is an offline asset: `GenerateBasicShapes.swift` defines its raw width/height/depth as 1/0.6/0.5 m with zero chamfer. The template pipeline normalizes it to a longest axis of 0.224 m. It replaces the square pyramid without changing the eight-card group count. Preview sizes, fixed menu centers, pinch activation, source scale limits and the 5 cm snap release threshold retain their existing settings.
+The cuboid remains an offline asset of raw proportions 1 : 0.6 : 0.5, normalized through the same source pipeline. Menu preview/card sizes, system pinch behavior, source scale limits and 5 cm snap release are unchanged by the lighting update.
 
-## Layer / execution order
+## Layer and execution order
 
-1. Build the noninteractive translucent plane, then its 22 grid lines and unchanged menu attachments. Plane Y=0.2 mm; lines span Y=0.5–1 mm. Their root has no rescaling.
-2. Load/normalize assets; catalog dragging creates one source per captured pinch gesture as before.
-3. Large builds 52.5× copies and captures canonical vertices for editable originals. It triples the previous bounds-based distance, selects the user-side detected floor, aligns its lowest mesh point and contact shadows, and applies HDRI lighting. Night rotates the sky and IBL together +90°. Live edits update only the edited object's minimum before realigning the group. The merged mesh remains locked and uses its exact axis-aligned Y bound.
-4. Merge retains the original sources and prepares outward and inward versions of the same closed surface.
-5. Inside entry enables the inward version/backdrop, captures eye position and yaw, clears the previous light collection and installs one key plus two point lights. The key casts shadows with no shadow-map face culling, appropriate to a zero-thickness shell.
-6. Turning/walking changes viewing perspective naturally; neither model nor lights follow the head. Leaving Inside disables the rig/backdrop and restores the selected Large environment when appropriate. No new menu/window appears.
+1. Build the noninteractive flat white plane and 22 grid lines; retain workbench/source interaction roots at scale 1. The plane is 0.2 mm above origin; lines span 0.5–1 mm. Existing HDRI/system illumination applies.
+2. Large builds copies, caches original mesh support points/minima and uses the actual group bottom for user-side floor alignment. Contact shadows share that ground. Night sky and IBL yaw are assigned together.
+3. Merge prepares outward and inverted versions of the closed surface. The inward material is rough white, with back-face culling and low near-white emission.
+4. On Inside entry, capture eye/yaw, clear any previous rig's components/entities, and install three lower point lights plus one upper fill. The rig stays world-fixed. No forward spotlight or dense-mesh shadow pass remains.
+5. On leaving Inside, explicitly remove PointLightComponent, legacy SpotLightComponent and its Shadow from the old rig, then detach all light children. Merely disabling the rig parent is no longer the only cleanup.
+6. Return to Edit restores Normal, releases the lining, and re-enables original sources. Reapply the selected Normal/IBL receiver policy after originals are visible, and reconcile temporary parent opacity with the actual tutorial state. Materials, transforms, menus and normal environment selection are preserved. Tutorial-only dimming remains when a tutorial is genuinely open; otherwise its parent opacity override is removed.
 
 ## Implementation
 
-- `StudioViewMode.swift`: authoritative art controls, derived dimensions and magnification.
-- `FusionController.swift`: mesh sizing, grid, menu positions, entry-pose capture and light installation. Header/cards are positioned relative to the moved Objects pivot so Delete, cards and header stay aligned.
-- `RealityMeshBridge.swift`: flat white surface, warm backdrop, inward material and three-light rig. All are free of input/collision targets.
-- `InteractionSession.swift`: cuboid catalog mapping and inset Objects pivot. No gesture algorithm changes.
-- `Tools/GenerateBasicShapes.swift`, app resources and Xcode resource list: cuboid replaces pyramid. Other seven USDZ binaries are unchanged.
-- `Tests/StudioExportChecks.swift`: actual RealityKit component construction, light containment/aim under entry transforms, cuboid dimensions/closedness, inward material and original export checks.
+`StudioViewMode.swift` holds the settings/formulas. `RealityMeshBridge.swift` constructs the lining, backdrop and four-light rig, and owns reusable cleanup/receiver/opacity helpers. `FusionController.swift` captures entry poses, explicitly clears the rig on exit and reconciles the restored sources after unmerging. No Normal-return mode change or retained-Inside editing state was introduced. No new menu or system window appears.
 
 ## Tuning guide
 
-If Inside is too dark, raise `fill.strength` from 0.07 toward 0.10 first; raising `emissionIntensity` toward 0.02 is a secondary option but reduces contrast everywhere. If too orange, move the key's green/blue toward 0.85/0.65 and the rim's blue toward 0.35. If the illuminated area is too concentrated, widen `keyOuterAngle` before increasing lumens. Change `keyTarget` to move the focal patch. Keep light offsets within the clearance sphere. Disable `keyCastsShadows` if a dense merged surface makes its shadow pass too costly on hardware.
+Raise/lower `lumensPerClearanceSquared` for overall brightness. Change `uplightLeft/Right/Back.strength` together to strengthen under-lighting; raise `overheadFill.strength` modestly for dark lower surfaces, avoiding a flat evenly lit cavity. More blue/green in the warmer palettes reduces yellow tint. Keep the three main Y offsets negative and all emitter positions within the clearance sphere. Adjust `lightSpreadFraction` before increasing lumens if the light is too concentrated; maintain the containment rule. Keep emission low to retain surface gradients. Point lights do not cast occlusion shadows here; consider any future shadowed/area-light change separately with hardware profiling.
 
-`largeGrowth` is now derived from `previousLargeGrowth × largeHeightMultiplier` independently of `editorScale`; Inside follows Large through `insideToLarge`. `distanceMultiplier` operates on the previous-size reference footprint so a larger composition also receives the intended distance increase. Raising source/template size alone would undo this separation. Increasing grid thickness requires adjusting snap height with its top; opacity changes do not.
+## Verification
 
-## Validation notes
+The device Release build and optimized macOS RealityKit export suite passed without launching a simulator. Tests check four finite point lights, three lower/one upper placements, clearance containment, no spotlight component, and the upward/fill intensity ratio. Twenty cycles of the production exit-cleanup helpers retain references to the old emitters and verify their light components are removed, the rig is empty, IBL receivers and parent dimming are gone, and original material/transform are preserved. All 16 asset/duplicate export round trips, dense smooth-normal export and cancellation checks passed.
 
-The visionOS device Release build passed without launching a simulator. Pure interaction checks passed, including 10,000 drag updates/one spawn, cancellation, late-load rejection, pickup offsets, rotated Delete bounds and simultaneous transform ownership. Thirty-six Large placement cases now include the new 11.76 m default and 36 m wide fixture, live-edit separation, fixed settled placement and floor alignment.
-
-Host RealityKit surface/light/material checks passed across clearance radii of 1 cm, 0.5 m, 3 m and 20 m, including transformed rig containment and key aim. Actual imported cuboid dimensions, closed geometry and original-material all-asset export round-tripping passed. The existing dense-mesh, Merge-before/after and export cancellation checks also passed. Nine actual RealityKit snap fixtures passed. A 512 × 384 SceneKit offscreen architectural fixture showed warm principal planes, amber edges and strong column shadows after diagnostic-only exposure calibration (−8 EV); SceneKit lighting/exposure differs from RealityKit, so this is a qualitative composition check rather than a prediction of application brightness. Compilation/host checks cannot establish headset comfort, actual interior exposure or shadow performance. An isolated dense/concave interior can still require lighting adjustment; no wall thickness or indirect bounce simulation is introduced.
-
-The later grounding update also passed actual rotated-sphere vertex contact, 27 host box/shadow floor placements, live-edit/floor-height translation, negative/off-center geometry minima and synchronized +90° Night sky/IBL transforms. These are host geometry/component checks, not a headset frame-rate or real-floor-detection guarantee.
+A 512 × 384 SceneKit offscreen room/column/beam fixture was inspected for broad upward gradients and absence of the old yellow forward cone. Its diagnostic-only exposure was calibrated to -10 EV for the omnidirectional wash; SceneKit exposure/light units differ from RealityKit, so this is a qualitative form/light-direction check, not a prediction of headset brightness or an app screenshot. No application exposure setting changed. The exact reported darkening has not been reproduced in the user's simulator/headset; these changes eliminate suspect residual state without claiming a confirmed renderer-specific root cause. Real hardware is still needed to confirm final brightness, deep-cavity readability and frame rate.

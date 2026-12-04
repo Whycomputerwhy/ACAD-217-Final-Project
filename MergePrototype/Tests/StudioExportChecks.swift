@@ -99,21 +99,46 @@ import simd
         precondition(!surface.writesDepth, "Translucent ground must not hide objects/grid")
         for clearance: Float in [0.01, 0.5, 3, 20] {
             let lights = RealityMeshBridge.interiorLights(clearance: clearance, extent: 12)
-            precondition(lights.count == 3)
+            precondition(lights.count == 4)
             precondition(lights.allSatisfy { simd_length($0.position) < clearance && !$0.components.has(InputTargetComponent.self) })
-            let key = lights[0].components[SpotLightComponent.self]!
-            let fill = lights[1].components[PointLightComponent.self]!
-            let rim = lights[2].components[PointLightComponent.self]!
-            precondition(key.intensity / fill.intensity > 15 && rim.intensity < key.intensity)
+            let key = lights[0].components[PointLightComponent.self]!
+            let fill = lights[3].components[PointLightComponent.self]!
+            precondition(key.intensity / fill.intensity > 5 && key.intensity / fill.intensity < 8)
             precondition(key.attenuationRadius >= 12)
-            precondition(lights[0].components.has(SpotLightComponent.Shadow.self))
-            let aim = simd_normalize(StudioVisualSettings.keyTarget * clearance - lights[0].position)
-            precondition(simd_dot(lights[0].orientation.act([0, 0, -1]), aim) > 0.999)
+            precondition(lights.prefix(3).allSatisfy { $0.position.y < 0 })
+            precondition(lights[3].position.y > 0)
+            precondition(lights.allSatisfy { !$0.components.has(SpotLightComponent.self) })
             let root = Entity(); root.position = [2, 1.6, -3]
             root.orientation = simd_quatf(angle: 1.1, axis: [0, 1, 0])
             for light in lights { root.addChild(light) }
             precondition(lights.allSatisfy { simd_distance($0.position(relativeTo: nil), root.position) < clearance + 1e-5 })
         }
+        let bench = Entity(), rig = Entity(), sky = Entity(), tutorial = Entity(), iblSource = Entity()
+        var originalMaterial = PhysicallyBasedMaterial()
+        originalMaterial.baseColor = .init(tint: .blue)
+        let original = ModelEntity(mesh: .generateBox(size: 0.1), materials: [originalMaterial])
+        original.position = [0.1, 0.2, -0.1]; bench.addChild(original)
+        let originalTransform = original.transform
+        for _ in 0..<20 {
+            let lights = RealityMeshBridge.interiorLights(clearance: 3, extent: 12)
+            for light in lights { rig.addChild(light) }
+            RealityMeshBridge.applyImageBasedLighting(to: bench, source: iblSource)
+            RealityMeshBridge.setPresentationOpacity(0.32, on: [bench, sky])
+            original.isEnabled = false
+            rig.isEnabled = false
+            RealityMeshBridge.removeInteriorLights(from: rig)
+            RealityMeshBridge.applyImageBasedLighting(to: bench, source: nil)
+            original.isEnabled = true
+            RealityMeshBridge.applyImageBasedLighting(to: bench, source: nil)
+            RealityMeshBridge.setPresentationOpacity(nil, on: [bench, sky])
+            precondition(rig.children.isEmpty)
+            precondition(lights.allSatisfy { !$0.components.has(PointLightComponent.self) && !$0.components.has(SpotLightComponent.self) })
+            precondition(!original.components.has(ImageBasedLightReceiverComponent.self))
+            precondition([bench, sky, tutorial].allSatisfy { !$0.components.has(OpacityComponent.self) })
+            precondition(original.transform == originalTransform)
+            precondition((original.model!.materials[0] as! PhysicallyBasedMaterial).baseColor.tint == originalMaterial.baseColor.tint)
+        }
+        print("PASS: 20 Inside-to-Normal cleanups; no registered interior lights, stale IBL receiver or parent dimming; original material and transform preserved")
         let cuboid = try await placed("shape_cuboid", resources: resources)
         precondition(cuboid.scale == SIMD3(repeating: 1), "Normalization must not alter the drag root")
         let extents = cuboid.visualBounds(relativeTo: cuboid).extents
@@ -130,8 +155,8 @@ import simd
         let lining = try await RealityMeshBridge.interiorEntity(from: pair)
         let material = lining.model!.materials[0] as! PhysicallyBasedMaterial
         precondition(material.faceCulling == .back && material.emissiveIntensity > 0 && material.emissiveIntensity < 0.02)
-        precondition(lining.components[DynamicLightShadowComponent.self]!.castsShadow)
-        print("PASS: flat noninteractive 40cm surface; bounded 3-light warm rig with shadow key; closed 22.4cm cuboid and inward lining")
+        precondition(!lining.components[DynamicLightShadowComponent.self]!.castsShadow)
+        print("PASS: flat noninteractive 40cm surface; bounded 4-light warm-white upward wash without a cone; closed 22.4cm cuboid and inward lining")
     }
 
     @MainActor static func placed(_ asset: String, resources: URL) async throws -> Entity {

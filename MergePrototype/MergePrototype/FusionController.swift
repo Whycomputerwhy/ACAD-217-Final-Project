@@ -287,11 +287,13 @@ final class FusionController {
             endInteraction() // Invalidates captured gestures and pending drag clones.
             sceneRevision = UUID() // Reject pending non-gesture insertions too.
         }
-        for branch in [workbench, fullScaleRoot, fullScaleSky, insideRoot, insideSky] {
-            if presented { branch.components.set(OpacityComponent(opacity: StudioTutorial.Layout.sceneOpacity)) }
-            else { branch.components.remove(OpacityComponent.self) }
-        }
+        applyTutorialOpacity(presented)
         setEditorInputEnabled(appModel?.mergeState == .editing)
+    }
+
+    private func applyTutorialOpacity(_ presented: Bool) {
+        RealityMeshBridge.setPresentationOpacity(presented ? StudioTutorial.Layout.sceneOpacity : nil,
+            on: [workbench, fullScaleRoot, fullScaleSky, insideRoot, insideSky])
     }
 
     func consumeCommands(model: AppModel) {
@@ -730,6 +732,10 @@ final class FusionController {
         appModel?.mergeState = .editing
         setEditorInputEnabled(true)
         rebuildFullScaleComposition()
+        // Originals were hidden while leaving Inside. Reconcile their receivers
+        // after making them visible, and remove any obsolete modal parent fade.
+        updateLighting()
+        applyTutorialOpacity(isTutorialPresented)
     }
 
     private func setCatalogCardEnabled(_ enabled: Bool, card: Entity) {
@@ -802,6 +808,9 @@ final class FusionController {
         guard configured, mode != presentationMode else { return }
         guard mode != .inside || (interiorEntity != nil && interiorSample != nil) else { return }
         endInteraction()
+        if presentationMode == .inside, mode != .inside {
+            RealityMeshBridge.removeInteriorLights(from: insideLightingRoot)
+        }
         presentationMode = mode
         isFullScale = mode == .large
         needsLargePlacement = isFullScale
@@ -813,6 +822,7 @@ final class FusionController {
         if mode == .inside { positionInsideView() }
         rebuildFullScaleComposition()
         configureBackground(appModel?.scaledBackground ?? .day)
+        applyTutorialOpacity(isTutorialPresented)
     }
 
     private func positionInsideView() {
@@ -825,7 +835,7 @@ final class FusionController {
         // Capture the pose only on entry. Turning/walking never moves the model.
         let clearance = sample.clearance * StudioViewMode.inside.scaleFactor
         insideLightingRoot.position = eye
-        insideLightingRoot.children.removeAll()
+        RealityMeshBridge.removeInteriorLights(from: insideLightingRoot)
         let heading = pose.map { -SIMD3<Float>($0.columns.2.x, 0, $0.columns.2.z) } ?? [0, 0, -1]
         let forward = simd_length_squared(heading) > 0.001 ? simd_normalize(heading) : SIMD3<Float>(0, 0, -1)
         insideLightingRoot.orientation = simd_quatf(from: [0, 0, -1], to: forward)
@@ -1010,12 +1020,7 @@ final class FusionController {
     }
 
     private func applyLighting(to entity: Entity, enabled: Bool) {
-        if entity.components.has(ModelComponent.self), enabled {
-            entity.components.set(ImageBasedLightReceiverComponent(imageBasedLight: environmentLight))
-        } else {
-            entity.components.remove(ImageBasedLightReceiverComponent.self)
-        }
-        for child in entity.children { applyLighting(to: child, enabled: enabled) }
+        RealityMeshBridge.applyImageBasedLighting(to: entity, source: enabled ? environmentLight : nil)
     }
 
     private func unloadEnvironment() {
@@ -1197,7 +1202,7 @@ final class FusionController {
             setViewMode(.inside)
             precondition(insideRoot.isEnabled && !fullScaleRoot.isEnabled, "Inside must replace the distant copy")
             precondition(interiorEntity?.scale == SIMD3(repeating: StudioViewMode.large.scaleFactor * 2), "Inside must be twice Large")
-            precondition(insideLightingRoot.children.count == 3, "Inside needs its inspection lights")
+            precondition(insideLightingRoot.children.count == 4, "Inside needs its inspection lights")
             precondition(mergedEntity?.isEnabled == true, "Inside must preserve the tabletop preview")
             precondition(workbench.transform == workbenchTransform, "Inside must preserve the original workbench placement")
             precondition(!hasInput(in: insideRoot), "Interior geometry must not capture input")
