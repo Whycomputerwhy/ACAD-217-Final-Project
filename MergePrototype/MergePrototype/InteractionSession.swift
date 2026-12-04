@@ -8,7 +8,7 @@ enum ObjectCatalogGroup: Int, CaseIterable, Identifiable {
     var assets: [String] {
         switch self {
         case .objects: ["apple", "chair", "table", "clock", "candlestick", "ukulele", "eraser", "pen"]
-        case .shapes: ["shape_box", "shape_sphere", "shape_cylinder", "shape_cone", "shape_pyramid", "shape_prism", "shape_capsule", "shape_torus"]
+        case .shapes: ["shape_box", "shape_sphere", "shape_cylinder", "shape_cone", "shape_cuboid", "shape_prism", "shape_capsule", "shape_torus"]
         }
     }
     static var allAssets: [String] { allCases.flatMap(\.assets) }
@@ -23,7 +23,7 @@ enum ObjectCatalogGroup: Int, CaseIterable, Identifiable {
         case "shape_sphere": "Sphere"
         case "shape_cylinder": "Cylinder"
         case "shape_cone": "Cone"
-        case "shape_pyramid": "Pyramid"
+        case "shape_cuboid": "Cuboid"
         case "shape_prism": "Triangular prism"
         case "shape_capsule": "Capsule"
         case "shape_torus": "Torus"
@@ -71,7 +71,7 @@ struct InteractionSession {
 
 /// Both menu poses use workbench axes; the object menu rotates around Delete.
 enum StudioMenuLayout {
-    static let objectPivot = SIMD3<Float>(-0.36, 0.05, 0.06)
+    static let objectPivot = SIMD3<Float>(-0.36 + StudioVisualSettings.menuInset, 0.05, 0.06)
     private static let tilt = simd_quatf(angle: -Float.pi / 15, axis: [1, 0, 0])
     static let objectOrientation = simd_quatf(angle: Float.pi * 25 / 180, axis: [0, 1, 0]) * tilt
     static let editOrientation = simd_quatf(angle: -Float.pi * 25 / 180, axis: [0, 1, 0]) * tilt

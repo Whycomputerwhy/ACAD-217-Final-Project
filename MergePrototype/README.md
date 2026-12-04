@@ -4,9 +4,19 @@ Updated: 2026-12-04
 
 **Local testing constraint: do not boot or launch an Apple Vision Pro / visionOS simulator on this computer. The user reports severe slowdown and explicitly prohibited this on 2026-12-04. Use compilation and host-side file/resource checks. Simulator builds do not authorize running a simulator.**
 
-visionOS tabletop composition prototype. Sixteen bundled USDZ assets in two groups can be arranged on a 0.5 × 0.5 m white grid. Large presents a live 12× copy in the distance with an HDRI or a coexisting Apple environment. **Merge generates a closed union surface, with a pure-white, double-sided material.** Return to Edit restores the original objects. Physical wall thickness is not implemented. Export saves both the unmerged composition and merged mesh as USDZ files inside one ZIP.
+visionOS tabletop composition prototype. Sixteen bundled USDZ assets in two groups can be arranged on a 0.4 × 0.4 m white grid with a 12% translucent white base. New objects normalize to a 0.224 m longest axis. Large presents a live 26.25× copy in the distance with the selected HDRI. **Merge generates a closed union surface, with a pure-white, double-sided material.** Return to Edit restores the original objects. Physical wall thickness is not implemented. Export saves both the unmerged composition and merged mesh as USDZ files inside one ZIP.
 
-## Latest change: smooth Boolean shading and bounded surface fairing
+## Latest change: compact tabletop, monumental Large and warm Inside
+
+The working surface and newly dragged models are 80% of their previous dimensions: 40 × 40 cm and a 22.4 cm default longest axis. A zero-thickness white PBR plane with 12% opacity sits below the grid without depth writes, shadows or input targets. It participates in the workbench's existing lighting. Both menu positions move 5 cm inward; preview/card sizes and rotations remain unchanged. The object menu's square pyramid is replaced by a rectangular cuboid (raw proportions 1 : 0.6 : 0.5), retaining eight shapes. Only that USDZ resource is replaced.
+
+Large now has 1.75× its previous actual world size, compensating for the smaller source normalization: the multiplier becomes 26.25 rather than 12. A single default object reaches about 5.88 m along its longest axis. Existing distant placement, live synchronization, floor alignment and the protected editor gap remain. Inside stays twice Large (52.5× the miniature), captures its entry pose once, and uses a golden upper-left shadow-casting spotlight, very weak warm fill and amber rim light. Its background is dark umber and its former white 0.08 emission is reduced to a warm 0.012 for stronger light/shade contrast. The rig stays world-fixed after entry. No extra UI is added.
+
+All adjustable values, formulas, coordinate conventions, the complete parameter inventory, layer order and tuning advice are documented in [Docs/PresentationTuning.md](Docs/PresentationTuning.md); settings live together in StudioVisualSettings at the top of StudioViewMode.swift. Workbench/source roots remain scale 1. Existing system pinch, drag ownership, gaze hover, 5 cm snap release, Merge smoothing and export behavior are preserved.
+
+Validation: device Release compilation passed. Host checks passed for the flat noninteractive 40 cm surface, three bounded/aimed Inside lights, closed cuboid and inward lining, all 16 assets plus a duplicate exported/reloaded with original materials/transforms, Merge-before/after export, dense smooth-normal export and cancellation. Interaction ownership/release/Delete checks, nine actual rotated/scaled snap cases and 36 Large placement cases passed. A single small SceneKit offscreen architectural fixture was inspected for warm directional contrast with calibrated diagnostic exposure; it is not a RealityKit/headset screenshot or brightness prediction. Headset exposure, touch comfort and shadow performance still need device observation. No AVP simulator was launched. Earlier change entries below are historical; dimensions, catalog contents and Inside lighting in this section take precedence over their original values.
+
+## Previous change: smooth Boolean shading and bounded surface fairing
 
 New Merge results automatically use smoother shading. The exact small-convex path previously retained face normals after geometry-only input snapshots; it now uses a 35° normal-smoothing threshold so round cylinder/cone sides blend while box edges and cylinder caps remain crisp. This changes lighting normals, not exact Boolean positions. No extra control was added.
 
@@ -59,7 +69,7 @@ The catalog no longer draws black rectangular backing plates or the SwiftUI roun
 
 ## Eight models per group and Merge availability
 
-Objects now contains apple, chair, table, clock, candlestick, ukulele, eraser and pen. Basic shapes contains cube, sphere, cylinder, cone, square pyramid, triangular prism, capsule and torus. Crate/elephant and the less distinct cuboid/tetrahedron have been removed from the catalog and app resources. Both groups use four rows of two cards; the existing catalog layout follows the new row count. The offline shape generator now emits the eight retained shapes.
+Objects now contains apple, chair, table, clock, candlestick, ukulele, eraser and pen. Basic shapes now contains cube, sphere, cylinder, cone, cuboid, triangular prism, capsule and torus. Crate/elephant and pyramid/tetrahedron have been removed from the catalog and app resources. Both groups use four rows of two cards; the existing catalog layout follows the new row count. The offline shape generator now emits the eight retained shapes.
 
 While Merge is processing and after a successful Merge, all catalog cards (Model3D previews and backing plates) use 35% opacity and have their RealityKit input targets disabled. The header is equally faded, its buttons and swipe input are disabled, and late header swipe completions cannot change pages. Return to Edit, Cancel Merge or a failed Merge restores full opacity and input. Cards attached during a Merge get the same disabled appearance immediately. Source manipulation, geometry generation and two-hand gestures are unchanged.
 
@@ -81,7 +91,7 @@ The interaction regression checks, nine RealityKit snap cases and full twenty-as
 
 The left catalog now has Objects and Basic shapes pages, each with eight models and the same four-row layout. Pinch-drag horizontally on the catalog header to switch pages (left for shapes, right for objects), or use its arrow buttons. Cards retain their existing one-gesture drag-out behavior. Paging is deliberately restricted to the header so sideways object pickup does not also change pages. Inactive card entities are disabled, including their collision/input targets; changing pages ends any captured drag.
 
-Basic shapes: cube, sphere, cylinder, cone, square pyramid, triangular prism, capsule and torus. They are small bundled USDZ meshes, normalized through the same 0.28 m template pipeline, with white physically based materials. They support snapping, Delete, Large synchronization and Merge. The grid and Delete target do not move when changing groups. Catalog definitions and swipe thresholds live in ObjectCatalogGroup in InteractionSession.swift.
+Basic shapes: cube, sphere, cylinder, cone, cuboid, triangular prism, capsule and torus. They are small bundled USDZ meshes, normalized through the same 0.224 m template pipeline, with white physically based materials. They support snapping, Delete, Large synchronization and Merge. The grid and Delete target do not move when changing groups. Catalog definitions and swipe thresholds live in ObjectCatalogGroup in InteractionSession.swift.
 
 Tools/GenerateBasicShapes.swift is the offline SceneKit generator. It rounds shared seam positions before export to avoid precision cracks and writes explicit mesh geometry. Regenerate on macOS with `swiftc -parse-as-library Tools/GenerateBasicShapes.swift -o /tmp/generate-basic-shapes` then `/tmp/generate-basic-shapes MergePrototype/Resources`. All generated meshes were checked after actual RealityKit import for watertightness and expected volume. The geometry regression suite includes both catalog groups. The twenty imported overlapping pairs and combined twenty-asset union passed topology, normals, interior and material checks. Device Release and simulator Debug builds passed. Headset swipe/pickup feel still requires device testing.
 
@@ -161,7 +171,7 @@ The right SwiftUI panel contains the Normal / Large / Inside slider, Merge / Ret
 
 ## Assets and collisions
 
-Every cached template has a scale-1 interaction root and a separate centered geometry child normalized to 0.28 m maximum extent. The root owns one fitted box collision. Do not place a fixed 0.30 m collision box on an arbitrarily scaled imported USDZ root: its effective world size can be enormous or tiny.
+Every cached template has a scale-1 interaction root and a separate centered geometry child normalized to 0.224 m maximum extent. The root owns one fitted box collision. Do not place a fixed 0.30 m collision box on an arbitrarily scaled imported USDZ root: its effective world size can be enormous or tiny.
 
 Each asset has one shared in-flight load task. Two startup warmup lanes prepare the templates without convex-mesh collision generation; concurrent requests for the same asset share the same task. A card preview and a workbench instance must never share a cache entry normalized for different target sizes.
 
@@ -208,14 +218,14 @@ Open MergePrototype.xcodeproj and run the MergePrototype scheme.
 Run the framework-independent regression checks from this directory:
 
 ```sh
-swiftc -o /tmp/merge-session-checks MergePrototype/InteractionSession.swift Tests/InteractionSessionChecks.swift
+swiftc -o /tmp/merge-session-checks MergePrototype/StudioViewMode.swift MergePrototype/InteractionSession.swift Tests/InteractionSessionChecks.swift
 /tmp/merge-session-checks
 ```
 
 Check snapping against actual RealityKit visual bounds on macOS:
 
 ```sh
-swiftc -parse-as-library MergePrototype/InteractionSession.swift Tests/ObjectTransformChecks.swift -o /tmp/merge-transform-checks
+swiftc -parse-as-library MergePrototype/StudioViewMode.swift MergePrototype/InteractionSession.swift Tests/ObjectTransformChecks.swift -o /tmp/merge-transform-checks
 /tmp/merge-transform-checks
 ```
 

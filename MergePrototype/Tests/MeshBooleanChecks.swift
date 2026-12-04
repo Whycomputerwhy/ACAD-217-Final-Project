@@ -137,7 +137,7 @@ struct MeshBooleanChecks {
         for asset in assets {
             let source = try await Entity(contentsOf: folder.appendingPathComponent(asset + ".usdz"))
             let bounds = source.visualBounds(relativeTo: source)
-            let scale = 0.28 / max(bounds.extents.x, max(bounds.extents.y, bounds.extents.z))
+            let scale = StudioVisualSettings.modelExtent / max(bounds.extents.x, max(bounds.extents.y, bounds.extents.z))
             let normalizer = Entity()
             normalizer.addChild(source)
             normalizer.scale = SIMD3(repeating: scale)

@@ -1,4 +1,5 @@
 import Euclid
+import Foundation
 import RealityKit
 
 @MainActor
@@ -41,12 +42,69 @@ enum RealityMeshBridge {
         let entity = try await entity(from: mesh.inverted())
         var lining = PhysicallyBasedMaterial()
         lining.baseColor = .init(tint: .white)
-        lining.roughness = .init(floatLiteral: 0.85)
+        lining.roughness = .init(floatLiteral: StudioVisualSettings.liningRoughness)
         lining.faceCulling = .back // Actual inward-facing normals for local interior lights.
-        lining.emissiveColor = .init(color: .white)
-        lining.emissiveIntensity = 0.08
+        lining.emissiveColor = .init(color: color(StudioVisualSettings.emissionRGB))
+        lining.emissiveIntensity = StudioVisualSettings.emissionIntensity
         entity.model?.materials = [lining]
+        entity.components.set(DynamicLightShadowComponent(castsShadow: true))
         entity.name = "InteriorSurface"
         return entity
     }
+
+    private static func color(_ rgb: SIMD3<Float>) -> SpotLightComponent.Color {
+        .init(red: CGFloat(rgb.x), green: CGFloat(rgb.y), blue: CGFloat(rgb.z), alpha: 1)
+    }
+
+    static func workbenchSurface() -> ModelEntity {
+        var material = PhysicallyBasedMaterial()
+        material.baseColor = .init(tint: .white)
+        material.roughness = .init(floatLiteral: StudioVisualSettings.surfaceRoughness)
+        material.blending = .transparent(opacity: .init(floatLiteral: StudioVisualSettings.surfaceOpacity))
+        material.writesDepth = false
+        let plane = ModelEntity(mesh: .generatePlane(width: StudioVisualSettings.workbenchWidth,
+                                                    depth: StudioVisualSettings.workbenchWidth), materials: [material])
+        plane.name = "TranslucentWorkbenchSurface"
+        plane.position.y = StudioVisualSettings.surfaceHeight
+        plane.components.set(GroundingShadowComponent(castsShadow: false, receivesShadow: false))
+        plane.components.set(DynamicLightShadowComponent(castsShadow: false))
+        return plane
+    }
+
+    static func interiorBackdrop() -> UnlitMaterial {
+        var material = UnlitMaterial(color: color(StudioVisualSettings.backdropRGB))
+        material.faceCulling = .front
+        return material
+    }
+
+    /// Entry-heading space, in meters. No tracking, animation or interaction state.
+    static func interiorLights(clearance: Float, extent: Float) -> [Entity] {
+        let spread = StudioVisualSettings.lightSpread(clearance: clearance)
+        let intensity = StudioVisualSettings.lightIntensity(clearance: clearance)
+        let radius = StudioVisualSettings.lightReach(extent: extent)
+        let key = Entity()
+        key.name = "InsideWarmKey"
+        key.position = StudioVisualSettings.key.offset * spread
+        key.orientation = simd_quatf(from: [0, 0, -1], to: simd_normalize(StudioVisualSettings.keyTarget * clearance - key.position))
+        key.components.set(SpotLightComponent(color: color(StudioVisualSettings.key.rgb),
+            intensity: intensity * StudioVisualSettings.key.strength,
+            innerAngleInDegrees: StudioVisualSettings.keyInnerAngle,
+            outerAngleInDegrees: StudioVisualSettings.keyOuterAngle, attenuationRadius: radius))
+        if StudioVisualSettings.keyCastsShadows {
+            var shadow = SpotLightComponent.Shadow()
+            // The wall has no thickness: render both faces into the shadow map.
+            shadow.cullModeOverride = .some(.none)
+            key.components.set(shadow)
+        }
+        var lights = [key]
+        for (name, spec) in [("InsideWarmFill", StudioVisualSettings.fill), ("InsideAmberRim", StudioVisualSettings.rim)] {
+            let light = Entity()
+            light.name = name
+            light.position = spec.offset * spread
+            light.components.set(PointLightComponent(color: color(spec.rgb), intensity: intensity * spec.strength, attenuationRadius: radius))
+            lights.append(light)
+        }
+        return lights
+    }
+
 }

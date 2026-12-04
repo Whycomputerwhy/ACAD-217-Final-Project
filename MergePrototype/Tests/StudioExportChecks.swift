@@ -10,6 +10,7 @@ import simd
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("MergeExportChecks-" + UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
+        try await checkPresentation(resources: resources)
         let space = Entity()
         space.position = [2,0.72,-3]
         space.orientation = simd_quatf(angle: 0.8, axis: [0,1,0])
@@ -88,12 +89,57 @@ import simd
         print("PASS ALL EXPORT CHECKS")
     }
 
+    @MainActor static func checkPresentation(resources: URL) async throws {
+        let plane = RealityMeshBridge.workbenchSurface()
+        let bounds = plane.visualBounds(relativeTo: plane)
+        precondition(abs(bounds.extents.x - 0.4) < 1e-5 && abs(bounds.extents.z - 0.4) < 1e-5)
+        precondition(bounds.extents.y < 1e-5 && plane.scale == SIMD3(repeating: 1))
+        precondition(!plane.components.has(InputTargetComponent.self) && !plane.components.has(CollisionComponent.self))
+        let surface = plane.model!.materials[0] as! PhysicallyBasedMaterial
+        precondition(!surface.writesDepth, "Translucent ground must not hide objects/grid")
+        for clearance: Float in [0.01, 0.5, 3, 20] {
+            let lights = RealityMeshBridge.interiorLights(clearance: clearance, extent: 12)
+            precondition(lights.count == 3)
+            precondition(lights.allSatisfy { simd_length($0.position) < clearance && !$0.components.has(InputTargetComponent.self) })
+            let key = lights[0].components[SpotLightComponent.self]!
+            let fill = lights[1].components[PointLightComponent.self]!
+            let rim = lights[2].components[PointLightComponent.self]!
+            precondition(key.intensity / fill.intensity > 15 && rim.intensity < key.intensity)
+            precondition(key.attenuationRadius >= 12)
+            precondition(lights[0].components.has(SpotLightComponent.Shadow.self))
+            let aim = simd_normalize(StudioVisualSettings.keyTarget * clearance - lights[0].position)
+            precondition(simd_dot(lights[0].orientation.act([0, 0, -1]), aim) > 0.999)
+            let root = Entity(); root.position = [2, 1.6, -3]
+            root.orientation = simd_quatf(angle: 1.1, axis: [0, 1, 0])
+            for light in lights { root.addChild(light) }
+            precondition(lights.allSatisfy { simd_distance($0.position(relativeTo: nil), root.position) < clearance + 1e-5 })
+        }
+        let cuboid = try await placed("shape_cuboid", resources: resources)
+        precondition(cuboid.scale == SIMD3(repeating: 1), "Normalization must not alter the drag root")
+        let extents = cuboid.visualBounds(relativeTo: cuboid).extents
+        let dimensions = [extents.x, extents.y, extents.z].sorted()
+        precondition(zip(dimensions, [Float(0.112), 0.1344, 0.224]).allSatisfy { abs($0 - $1) < 1e-5 })
+        let geometry = try RealityMeshBridge.snapshot(cuboid, relativeTo: cuboid)
+        let union = try await Task.detached { try MeshBoolean.union([geometry]) }.value
+        precondition(union.isWatertight && abs(union.signedVolume - pow(0.224, 3) * 0.3) < 1e-6)
+        let pairSpace = Entity(); pairSpace.addChild(cuboid)
+        cuboid.position.x = extents.x * 0.4
+        let shifted = try RealityMeshBridge.snapshot(cuboid, relativeTo: pairSpace)
+        let pair = try await Task.detached { try MeshBoolean.union([geometry, shifted]) }.value
+        precondition(pair.isWatertight && abs(pair.signedVolume / union.signedVolume - 1.4) < 1e-4)
+        let lining = try await RealityMeshBridge.interiorEntity(from: pair)
+        let material = lining.model!.materials[0] as! PhysicallyBasedMaterial
+        precondition(material.faceCulling == .back && material.emissiveIntensity > 0 && material.emissiveIntensity < 0.02)
+        precondition(lining.components[DynamicLightShadowComponent.self]!.castsShadow)
+        print("PASS: flat noninteractive 40cm surface; bounded 3-light warm rig with shadow key; closed 22.4cm cuboid and inward lining")
+    }
+
     @MainActor static func placed(_ asset: String, resources: URL) async throws -> Entity {
         let geometry = try await Entity(contentsOf: resources.appendingPathComponent(asset + ".usdz"))
         let source = Entity(), normalizer = Entity()
         source.addChild(normalizer); normalizer.addChild(geometry)
         let bounds = geometry.visualBounds(relativeTo: source)
-        let scale: Float = 0.28 / max(bounds.extents.x,max(bounds.extents.y,bounds.extents.z))
+        let scale: Float = StudioVisualSettings.modelExtent / max(bounds.extents.x,max(bounds.extents.y,bounds.extents.z))
         normalizer.scale = SIMD3(repeating: scale); normalizer.position = -bounds.center*scale
         source.components.set(StudioSourceAsset(asset: asset))
         return source

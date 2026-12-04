@@ -35,7 +35,7 @@
 		100000000000000000000041 /* shape_sphere.usdz in Resources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000041; };
 		100000000000000000000042 /* shape_cylinder.usdz in Resources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000042; };
 		100000000000000000000043 /* shape_cone.usdz in Resources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000043; };
-		100000000000000000000044 /* shape_pyramid.usdz in Resources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000044; };
+		100000000000000000000044 /* shape_cuboid.usdz in Resources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000044; };
 		100000000000000000000045 /* shape_prism.usdz in Resources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000045; };
 		100000000000000000000046 /* shape_capsule.usdz in Resources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000046; };
 		100000000000000000000047 /* shape_torus.usdz in Resources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000047; };
@@ -71,7 +71,7 @@
 		200000000000000000000041 /* shape_sphere.usdz */ = {isa = PBXFileReference; lastKnownFileType = file; path = Resources/shape_sphere.usdz; sourceTree = "<group>"; };
 		200000000000000000000042 /* shape_cylinder.usdz */ = {isa = PBXFileReference; lastKnownFileType = file; path = Resources/shape_cylinder.usdz; sourceTree = "<group>"; };
 		200000000000000000000043 /* shape_cone.usdz */ = {isa = PBXFileReference; lastKnownFileType = file; path = Resources/shape_cone.usdz; sourceTree = "<group>"; };
-		200000000000000000000044 /* shape_pyramid.usdz */ = {isa = PBXFileReference; lastKnownFileType = file; path = Resources/shape_pyramid.usdz; sourceTree = "<group>"; };
+		200000000000000000000044 /* shape_cuboid.usdz */ = {isa = PBXFileReference; lastKnownFileType = file; path = Resources/shape_cuboid.usdz; sourceTree = "<group>"; };
 		200000000000000000000045 /* shape_prism.usdz */ = {isa = PBXFileReference; lastKnownFileType = file; path = Resources/shape_prism.usdz; sourceTree = "<group>"; };
 		200000000000000000000046 /* shape_capsule.usdz */ = {isa = PBXFileReference; lastKnownFileType = file; path = Resources/shape_capsule.usdz; sourceTree = "<group>"; };
 		200000000000000000000047 /* shape_torus.usdz */ = {isa = PBXFileReference; lastKnownFileType = file; path = Resources/shape_torus.usdz; sourceTree = "<group>"; };
@@ -129,7 +129,7 @@
 				200000000000000000000041 /* shape_sphere.usdz */,
 				200000000000000000000042 /* shape_cylinder.usdz */,
 				200000000000000000000043 /* shape_cone.usdz */,
-				200000000000000000000044 /* shape_pyramid.usdz */,
+				200000000000000000000044 /* shape_cuboid.usdz */,
 				200000000000000000000045 /* shape_prism.usdz */,
 				200000000000000000000046 /* shape_capsule.usdz */,
 				200000000000000000000047 /* shape_torus.usdz */,
@@ -225,7 +225,7 @@
 				100000000000000000000041 /* shape_sphere.usdz in Resources */,
 				100000000000000000000042 /* shape_cylinder.usdz in Resources */,
 				100000000000000000000043 /* shape_cone.usdz in Resources */,
-				100000000000000000000044 /* shape_pyramid.usdz in Resources */,
+				100000000000000000000044 /* shape_cuboid.usdz in Resources */,
 				100000000000000000000045 /* shape_prism.usdz in Resources */,
 				100000000000000000000046 /* shape_capsule.usdz in Resources */,
 				100000000000000000000047 /* shape_torus.usdz in Resources */,

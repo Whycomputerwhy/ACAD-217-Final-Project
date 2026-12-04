@@ -93,10 +93,10 @@ struct InteractionSessionChecks {
         precondition(ObjectCatalogGroup.objects.swiped(horizontal: -20, vertical: 0) == .objects)
         precondition(ObjectCatalogGroup.objects.swiped(horizontal: -40, vertical: 80) == .objects)
         precondition(Set(ObjectCatalogGroup.allAssets).count == ObjectCatalogGroup.allAssets.count)
-        precondition(ObjectCatalogGroup.shapes.assets.contains("shape_pyramid"))
+        precondition(ObjectCatalogGroup.shapes.assets.contains("shape_cuboid"))
         precondition(ObjectCatalogGroup.catalogRows == 4)
         precondition(ObjectCatalogGroup.allCases.allSatisfy { $0.assets.count == 8 })
-        precondition(Set(ObjectCatalogGroup.allAssets).isDisjoint(with: ["crate", "elephant", "shape_cuboid", "shape_tetrahedron"]))
+        precondition(Set(ObjectCatalogGroup.allAssets).isDisjoint(with: ["crate", "elephant", "shape_pyramid", "shape_tetrahedron"]))
         print("PASS: 10,000 updates / one spawn; target ownership; release; cancellation; late-load rejection; pickup offset")
         print("PASS: Delete bounds; no catalog/tabletop overlap; captured source ownership; catalog-row placement")
     }

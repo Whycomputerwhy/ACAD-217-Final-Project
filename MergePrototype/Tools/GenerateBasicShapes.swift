@@ -52,7 +52,7 @@ struct GenerateBasicShapes {
         let shapes: [(String, SCNGeometry)] = [
             ("shape_box", SCNBox(width: 1, height: 1, length: 1, chamferRadius: 0)),
             ("shape_sphere", sphere), ("shape_cylinder", cylinder), ("shape_cone", cone),
-            ("shape_pyramid", SCNPyramid(width: 1, height: 1, length: 1)),
+            ("shape_cuboid", SCNBox(width: 1, height: 0.6, length: 0.5, chamferRadius: 0)),
             ("shape_prism", prism), ("shape_capsule", capsule), ("shape_torus", torus)
         ]
         for (name, primitive) in shapes {

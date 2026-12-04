@@ -27,8 +27,12 @@ struct LargeViewPlacementChecks {
     }
 
     static func main() {
+        precondition(abs(StudioVisualSettings.workbenchWidth - 0.4) < 1e-6)
+        precondition(abs(StudioVisualSettings.modelExtent - 0.224) < 1e-6)
+        precondition(abs(StudioVisualSettings.modelExtent * StudioViewMode.large.scaleFactor / (0.28 * 12) - 1.75) < 1e-5)
+        precondition(StudioViewMode.inside.scaleFactor == StudioViewMode.large.scaleFactor * 2)
         for z in [Float(-5), 0, 2.4, 6] {
-            for size in [Float(1), 3.36, 8] {
+            for size in [Float(1), 5.88, 18] {
                 for desk in [SIMD3<Float>(0, 0.72, -0.9), [2, 0.8, -2], [-1, 0.75, 0.5]] {
                     verify(min: [-size / 2 + 3, 0, z - size / 2], max: [size / 2 + 3, 3, z + size / 2], eye: [0, 1.6, 0], desk: desk)
                 }

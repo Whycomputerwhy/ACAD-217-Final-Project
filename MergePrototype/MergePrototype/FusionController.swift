@@ -109,9 +109,7 @@ final class FusionController {
         insideRoot.isEnabled = false
         insideLightingRoot.isEnabled = false
         insideSky.isEnabled = false
-        var insideBackground = UnlitMaterial(color: .init(white: 0.035, alpha: 1))
-        insideBackground.faceCulling = .front
-        insideSky.model = ModelComponent(mesh: .generateSphere(radius: 60), materials: [insideBackground])
+        insideSky.model = ModelComponent(mesh: .generateSphere(radius: 60), materials: [RealityMeshBridge.interiorBackdrop()])
         workbench.addChild(paletteRoot)
         objectMenuRoot.position = StudioMenuLayout.objectPivot
         objectMenuRoot.orientation = StudioMenuLayout.objectOrientation
@@ -153,7 +151,7 @@ final class FusionController {
     func attachHeader(_ attachment: Entity?) {
         guard let attachment, !headerAttached else { return }
         headerAttached = true
-        attachment.position = SIMD3<Float>(-0.36, deleteZone.catalogTopY + 0.04875, 0.06) - StudioMenuLayout.objectPivot
+        attachment.position = [0, deleteZone.catalogTopY + 0.04875 - StudioMenuLayout.objectPivot.y, 0]
         attachment.scale = SIMD3(repeating: 0.65)
         objectMenuRoot.addChild(attachment)
     }
@@ -161,7 +159,7 @@ final class FusionController {
     func attachEditPalette(_ attachment: Entity?) {
         guard let attachment, !editAttached else { return }
         editAttached = true
-        attachment.position = [0.34, 0.18, 0.06]
+        attachment.position = [0.34 - StudioVisualSettings.menuInset, 0.18, 0.06]
         attachment.orientation = StudioMenuLayout.editOrientation
         attachment.scale = SIMD3(repeating: 0.48)
         paletteRoot.addChild(attachment)
@@ -180,7 +178,7 @@ final class FusionController {
         )
         card.name = "Catalog-\(asset)"
         card.isEnabled = group == appModel?.catalogGroup
-        card.position = SIMD3<Float>(-0.39 + Float(index % 2) * 0.06, deleteZone.catalogTopY - Float(index / 2) * ObjectDeleteZone.rowSpacing, 0.06) - StudioMenuLayout.objectPivot
+        card.position = [Float(index % 2) * 0.06 - 0.03, deleteZone.catalogTopY - Float(index / 2) * ObjectDeleteZone.rowSpacing - StudioMenuLayout.objectPivot.y, 0]
         card.addChild(attachment)
         attachment.position.z = 0.003
         // Each attachment has its own target. No estimates of rows in a large panel,
@@ -426,7 +424,7 @@ final class FusionController {
                 let bounds = geometry.visualBounds(relativeTo: wrapper)
                 let longest = max(bounds.extents.x, max(bounds.extents.y, bounds.extents.z))
                 guard longest.isFinite, longest > 0 else { return nil }
-                let scale: Float = 0.28 / longest
+                let scale: Float = StudioVisualSettings.modelExtent / longest
                 // Geometry alone is scaled. The interactive root is ALWAYS scale 1.
                 normalizer.scale = SIMD3(repeating: scale)
                 normalizer.position = -bounds.center * scale
@@ -659,13 +657,17 @@ final class FusionController {
     }
 
     private func makeWorkbench() {
+        workbench.addChild(RealityMeshBridge.workbenchSurface())
         let material = SimpleMaterial(color: .white, isMetallic: false)
-        for index in 0...10 {
-            let offset = -Float(0.25) + Float(index) * 0.05
+        let width = StudioVisualSettings.workbenchWidth
+        let lineWidth = StudioVisualSettings.gridLineWidth
+        let thickness = StudioVisualSettings.gridLineThickness
+        for index in 0...StudioVisualSettings.gridDivisions {
+            let offset = -width / 2 + Float(index) * StudioVisualSettings.gridPitch
             for vertical in [true, false] {
-                let line = ModelEntity(mesh: .generateBox(size: vertical ? [0.0012, 0.0005, 0.5] : [0.5, 0.0005, 0.0012]), materials: [material])
-                line.position = vertical ? [offset, 0.00075, 0] : [0, 0.00075, offset]
-                line.components.set(OpacityComponent(opacity: index % 5 == 0 ? 0.78 : 0.46))
+                let line = ModelEntity(mesh: .generateBox(size: vertical ? [lineWidth, thickness, width] : [width, thickness, lineWidth]), materials: [material])
+                line.position = vertical ? [offset, StudioVisualSettings.gridLineHeight, 0] : [0, StudioVisualSettings.gridLineHeight, offset]
+                line.components.set(OpacityComponent(opacity: index % StudioVisualSettings.gridMajorInterval == 0 ? StudioVisualSettings.gridMajorOpacity : StudioVisualSettings.gridMinorOpacity))
                 workbench.addChild(line)
             }
         }
@@ -713,12 +715,11 @@ final class FusionController {
         let clearance = sample.clearance * StudioViewMode.inside.scaleFactor
         insideLightingRoot.position = eye
         insideLightingRoot.children.removeAll()
-        let spread = min(0.6, max(0.025, clearance * 0.25))
-        let intensity = min(20_000, max(50, 1_200 * clearance * clearance))
-        for (offset, strength) in [(SIMD3<Float>(0, 0.5, 0.3), Float(1)), ([-0.6, -0.2, 0.2], 0.35), ([0.4, 0.2, -0.5], 0.18)] {
-            let light = Entity()
-            light.position = offset * spread
-            light.components.set(PointLightComponent(color: .white, intensity: intensity * strength, attenuationRadius: 100))
+        let heading = pose.map { -SIMD3<Float>($0.columns.2.x, 0, $0.columns.2.z) } ?? [0, 0, -1]
+        let forward = simd_length_squared(heading) > 0.001 ? simd_normalize(heading) : SIMD3<Float>(0, 0, -1)
+        insideLightingRoot.orientation = simd_quatf(from: [0, 0, -1], to: forward)
+        let extent = simd_length(insideRoot.visualBounds(relativeTo: insideRoot).extents)
+        for light in RealityMeshBridge.interiorLights(clearance: clearance, extent: extent) {
             insideLightingRoot.addChild(light)
         }
     }
@@ -966,7 +967,7 @@ final class FusionController {
             }
             let bounds = value.visualBounds(relativeTo: value)
             let longest = max(bounds.extents.x, max(bounds.extents.y, bounds.extents.z))
-            precondition(abs(longest - 0.28) < 0.001, "Incorrect model size: \(asset) \(longest)")
+            precondition(abs(longest - StudioVisualSettings.modelExtent) < 0.001, "Incorrect model size: \(asset) \(longest)")
             precondition(simd_length(bounds.center) < 0.001, "Off-center geometry: \(asset)")
             precondition(value.scale == .one, "Interactive root must be meter-scale")
             precondition(value.components.has(CollisionComponent.self), "Missing root collision")
