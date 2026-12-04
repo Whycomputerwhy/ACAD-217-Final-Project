@@ -40,6 +40,7 @@ struct ImmersiveView: View {
                 ObjectDeleteTarget(model: model).allowsHitTesting(false)
             }
         }
+        .preferredSurroundingsEffect(model.tutorial.isPresented ? .dim(intensity: StudioTutorial.Layout.surroundingsDim) : nil)
         .gesture(
             DragGesture(minimumDistance: 2)
                 // The automatic behavior also accepts direct touch-and-drag with
@@ -123,27 +124,39 @@ private struct StudioTutorialCard: View {
 
     var body: some View {
         VStack(spacing: 5) {
-            VStack(alignment: .leading, spacing: 14) {
-                HStack {
-                    Text("Quick tour · \(step.number) of \(StudioTutorial.Step.allCases.count)")
-                        .font(.system(size: 13)).foregroundStyle(.secondary)
-                    Spacer()
-                    Button(action: close) { Image(systemName: "xmark").frame(width: 30, height: 30) }
-                        .buttonStyle(.plain).accessibilityLabel("Close tutorial")
-                }
-                Label(step.title, systemImage: step.symbol).font(.system(size: 21, weight: .semibold))
-                Text(step.message).font(.system(size: 17)).fixedSize(horizontal: false, vertical: true)
-                HStack {
-                    Button("Back", action: back).disabled(step == .objects)
-                    Spacer()
-                    Button("Skip", action: close).buttonStyle(.plain)
-                    Button(step == .export ? "Done" : "Next", action: next).buttonStyle(.borderedProminent)
-                }
-                .controlSize(.small)
+            HStack(spacing: 5) {
+                if step.area == .objects { pointer("arrowtriangle.left.fill") }
+                panel
+                if step.area == .edit { pointer("arrowtriangle.right.fill") }
             }
-            .padding(20).frame(width: 340).glassBackgroundEffect()
-            Image(systemName: "arrowtriangle.down.fill").font(.system(size: 18)).foregroundStyle(.white.opacity(0.75))
+            if step.area == .workbench { pointer("arrowtriangle.down.fill") }
         }
+    }
+
+    private func pointer(_ symbol: String) -> some View {
+        Image(systemName: symbol).font(.system(size: 18)).foregroundStyle(.white.opacity(0.75))
+    }
+
+    private var panel: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Text("Quick tour · \(step.number) of \(StudioTutorial.Step.allCases.count)")
+                    .font(.system(size: 13)).foregroundStyle(.secondary)
+                Spacer()
+                Button(action: close) { Image(systemName: "xmark").frame(width: 30, height: 30) }
+                    .buttonStyle(.plain).accessibilityLabel("Close tutorial")
+            }
+            Label(step.title, systemImage: step.symbol).font(.system(size: 21, weight: .semibold))
+            Text(step.message).font(.system(size: 17)).fixedSize(horizontal: false, vertical: true)
+            HStack {
+                Button("Back", action: back).disabled(step == .objects)
+                Spacer()
+                Button("Skip", action: close).buttonStyle(.plain)
+                Button(step == .export ? "Done" : "Next", action: next).buttonStyle(.borderedProminent)
+            }
+            .controlSize(.small)
+        }
+        .padding(20).frame(width: 340).glassBackgroundEffect()
     }
 }
 
@@ -169,11 +182,11 @@ private struct CatalogPager: View {
         .padding(.horizontal, 10).frame(width: 177, height: 54).glassBackgroundEffect()
         .contentShape(Rectangle())
         .gesture(DragGesture(minimumDistance: 20).handActivationBehavior(.pinch).onEnded { value in
-            guard model.mergeState == .editing else { return }
+            guard !model.tutorial.isPresented, model.mergeState == .editing else { return }
             model.catalogGroup = model.catalogGroup.swiped(horizontal: value.translation.width, vertical: value.translation.height)
         })
-        .disabled(model.mergeState != .editing)
-        .allowsHitTesting(model.mergeState == .editing)
+        .disabled(model.tutorial.isPresented || model.mergeState != .editing)
+        .allowsHitTesting(!model.tutorial.isPresented && model.mergeState == .editing)
         .opacity(model.mergeState == .editing ? 1 : 0.35)
     }
 }
@@ -223,6 +236,7 @@ private struct EditPalette: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Show quick tour")
+                    .disabled(model.isExporting || model.isExportWindowOpen || model.exportURL != nil)
                     Spacer()
                     Button {
                         guard !model.isCreditsWindowOpen else { return }
@@ -238,22 +252,33 @@ private struct EditPalette: View {
             }
             ViewModeSlider(model: model)
             if model.viewMode == .large {
-                Picker("HDRI", selection: $model.scaledBackground) {
-                    Text("Day").tag(AppModel.ScaledBackground.day)
-                    Text("Night").tag(AppModel.ScaledBackground.night)
-                    Text("Galaxy").tag(AppModel.ScaledBackground.galaxy)
-                }.pickerStyle(.menu)
+                Menu {
+                    Picker("Environment", selection: Binding(
+                        get: { model.scaledBackground },
+                        set: { if !model.tutorial.isPresented { model.scaledBackground = $0 } }
+                    )) {
+                        Text(AppModel.HDRI.day.title).tag(AppModel.ScaledBackground.day)
+                        Text(AppModel.HDRI.night.title).tag(AppModel.ScaledBackground.night)
+                        Text(AppModel.HDRI.galaxy.title).tag(AppModel.ScaledBackground.galaxy)
+                    }.pickerStyle(.inline)
+                } label: {
+                    HStack {
+                        Text(model.scaledBackground.title)
+                        Spacer()
+                        Image(systemName: "chevron.down")
+                    }.frame(maxWidth: .infinity)
+                }.buttonStyle(.bordered)
             }
             if model.mergeState == .editing {
-                Button("Merge") { model.mergeToken += 1 }
+                Button { model.mergeToken += 1 } label: { Text("Merge").frame(maxWidth: .infinity) }
                     .disabled(model.objectCount < 2 || model.isExporting)
                     .buttonStyle(.borderedProminent)
             } else {
-                HStack {
-                    if model.mergeState == .processing { ProgressView().controlSize(.small) }
-                    Button(model.mergeState == .processing ? "Cancel Merge" : "Return to Edit") {
-                        model.returnToEditToken += 1
-                    }
+                Button { model.returnToEditToken += 1 } label: {
+                    HStack {
+                        if model.mergeState == .processing { ProgressView().controlSize(.small) }
+                        Text(model.mergeState == .processing ? "Cancel Merge" : "Return to Edit")
+                    }.frame(maxWidth: .infinity)
                 }.buttonStyle(.borderedProminent)
             }
             HStack {
@@ -269,18 +294,26 @@ private struct EditPalette: View {
             }.buttonStyle(.bordered)
         }
         .padding(16).frame(width: 290).glassBackgroundEffect()
-        .onChange(of: model.exportURL, initial: true) { _, url in
-            guard url != nil, !model.isExportWindowOpen else { return }
-            model.isExportWindowOpen = true
-            openWindow(id: AppModel.exportWindowID)
+        .disabled(model.tutorial.isPresented)
+        .allowsHitTesting(!model.tutorial.isPresented)
+        .onChange(of: model.exportURL, initial: true) { _, _ in presentExportIfReady() }
+        .onChange(of: model.tutorial.isPresented) { _, presented in
+            if !presented { presentExportIfReady() }
         }
         .alert(model.exportError != nil ? "Unable to Export" : "Unable to Merge", isPresented: Binding(
-            get: { model.exportError != nil || model.mergeError != nil },
+            get: { !model.tutorial.isPresented && (model.exportError != nil || model.mergeError != nil) },
             set: { if !$0 { model.exportError = nil; model.mergeError = nil } }
         )) {
             Button("OK") { model.exportError = nil; model.mergeError = nil }
         } message: { Text(model.exportError ?? model.mergeError ?? "") }
     }
+
+    private func presentExportIfReady() {
+        guard !model.tutorial.isPresented, model.exportURL != nil, !model.isExportWindowOpen else { return }
+        model.isExportWindowOpen = true
+        openWindow(id: AppModel.exportWindowID)
+    }
+
 }
 
 struct CreditsWindow: View {
@@ -300,6 +333,9 @@ struct CreditsWindow: View {
             HStack { Text("Models from"); Link("Poly Haven", destination: URL(string: "https://polyhaven.com/")!) }
         }
         .padding(24).frame(width: 340).glassBackgroundEffect()
+        .disabled(model.tutorial.isPresented)
+        .allowsHitTesting(!model.tutorial.isPresented)
+        .opacity(model.tutorial.isPresented ? Double(StudioTutorial.Layout.sceneOpacity) : 1)
         .onAppear { model.isCreditsWindowOpen = true }
         .onDisappear { model.isCreditsWindowOpen = false }
     }

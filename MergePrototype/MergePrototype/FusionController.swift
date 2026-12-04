@@ -22,6 +22,13 @@ final class FusionController {
     private let objectMenuRoot = Entity()
     private var editPalette: Entity?
     private let tutorialRoot = Entity()
+    private var appliedTutorialModal = false
+    private var activeTutorialStep: StudioTutorial.Step?
+    private var tutorialNeedsPlacement = false
+    private var tutorialWorkbenchTransform: simd_float4x4?
+    private var lastMenuPose = Transform(translation: [0, 1.6, 0]).matrix
+    private var hasTrackedMenuPose = false
+    private var isTutorialPresented: Bool { appModel?.tutorial.isPresented == true }
     private var presentationSubscription: EventSubscription?
     private var lastMenuEye = SIMD3<Float>(0, 1.6, 0)
     private let fullScaleRoot = Entity()
@@ -123,7 +130,7 @@ final class FusionController {
         objectMenuRoot.position = StudioMenuLayout.objectPosition
         objectMenuRoot.orientation = StudioMenuLayout.objectOrientation
         paletteRoot.addChild(objectMenuRoot)
-        paletteRoot.addChild(tutorialRoot)
+        root.addChild(tutorialRoot)
         tutorialRoot.isEnabled = false
         fullScaleRoot.addChild(fullScaleComposition)
         root.addChild(fullScaleSky)
@@ -214,19 +221,20 @@ final class FusionController {
     }
 
     func attachTutorial(_ attachment: Entity?, step: StudioTutorial.Step?) {
-        guard let step, let attachment else { tutorialRoot.isEnabled = false; return }
+        guard let step, let attachment else {
+            tutorialRoot.isEnabled = false
+            activeTutorialStep = nil
+            return
+        }
         if attachment.parent !== tutorialRoot {
             tutorialRoot.children.removeAll()
             attachment.position = .zero
             attachment.scale = SIMD3(repeating: 0.75)
             tutorialRoot.addChild(attachment)
         }
-        // Independent fixed anchors above the area being explained; never reparent
-        // the tour under a rotating menu or move the workbench to show a step.
-        switch step.area {
-        case .objects: tutorialRoot.position = StudioMenuLayout.objectPosition + [0, 0.30, 0]
-        case .workbench: tutorialRoot.position = [0, 0.32, 0.03]
-        case .edit: tutorialRoot.position = StudioMenuLayout.editPosition + [0, 0.30, 0]
+        if activeTutorialStep != step {
+            activeTutorialStep = step
+            tutorialNeedsPlacement = true
         }
         tutorialRoot.isEnabled = true
         updateMenuFacing()
@@ -235,7 +243,10 @@ final class FusionController {
     private func updateMenuFacing() {
         if worldProvider.state == .running,
            let device = worldProvider.queryDeviceAnchor(atTimestamp: CACurrentMediaTime()), device.isTracked {
-            let position = device.originFromAnchorTransform.columns.3
+            if !hasTrackedMenuPose { tutorialNeedsPlacement = true }
+            hasTrackedMenuPose = true
+            lastMenuPose = device.originFromAnchorTransform
+            let position = lastMenuPose.columns.3
             lastMenuEye = [position.x, position.y, position.z]
         }
         let viewer = paletteRoot.convert(position: lastMenuEye, from: nil)
@@ -243,21 +254,64 @@ final class FusionController {
         if let menu = editPalette {
             menu.orientation = StudioMenuLayout.facing(position: menu.position, viewer: viewer, fallback: menu.orientation)
         }
-        if tutorialRoot.isEnabled {
-            tutorialRoot.orientation = StudioMenuLayout.facing(position: tutorialRoot.position, viewer: viewer, fallback: tutorialRoot.orientation)
+        if tutorialRoot.isEnabled, let step = activeTutorialStep {
+            let benchTransform = workbench.transformMatrix(relativeTo: root)
+            let position = tutorialRoot.position(relativeTo: nil)
+            if tutorialNeedsPlacement || tutorialWorkbenchTransform != benchTransform
+                || StudioTutorial.Layout.needsRecovery(position: position, viewer: lastMenuPose) {
+                let preferred = StudioTutorial.Layout.preferredPosition(area: step.area,
+                    objectCenter: StudioMenuLayout.objectPosition, editCenter: StudioMenuLayout.editPosition)
+                let world = workbench.convert(position: preferred, to: nil)
+                let visible = StudioTutorial.Layout.visiblePosition(preferred: world, viewer: lastMenuPose)
+                tutorialRoot.position = root.convert(position: visible, from: nil)
+                tutorialNeedsPlacement = false
+                tutorialWorkbenchTransform = benchTransform
+            }
+            let eye = root.convert(position: lastMenuEye, from: nil)
+            tutorialRoot.orientation = StudioMenuLayout.facing(position: tutorialRoot.position, viewer: eye, fallback: tutorialRoot.orientation)
         }
         updateDeleteHover()
     }
 
     private func updateDeleteHover() {
-        guard let drag = interaction.active, draggedEntity != nil else { return }
+        guard !isTutorialPresented, let drag = interaction.active, draggedEntity != nil else { return }
         let center = objectMenuRoot.convert(position: StudioMenuLayout.objectContentOffset, to: workbench)
         let orientation = objectMenuRoot.orientation(relativeTo: workbench)
         setDeleteTargeted(!transforms.isActive && !dragWasTransformed && deleteZone.contains(drag.latest, center: center, orientation: orientation))
     }
 
+    private func setTutorialModal(_ presented: Bool) {
+        guard appliedTutorialModal != presented else { return }
+        appliedTutorialModal = presented
+        if presented {
+            endInteraction() // Invalidates captured gestures and pending drag clones.
+            sceneRevision = UUID() // Reject pending non-gesture insertions too.
+        }
+        for branch in [workbench, fullScaleRoot, fullScaleSky, insideRoot, insideSky] {
+            if presented { branch.components.set(OpacityComponent(opacity: StudioTutorial.Layout.sceneOpacity)) }
+            else { branch.components.remove(OpacityComponent.self) }
+        }
+        setEditorInputEnabled(appModel?.mergeState == .editing)
+    }
+
     func consumeCommands(model: AppModel) {
         guard configured else { return }
+        setTutorialModal(model.tutorial.isPresented)
+        if model.resetToken != lastReset {
+            lastReset = model.resetToken
+            clearSources()
+        }
+        if model.tutorial.isPresented {
+            // Consume, rather than defer, commands that raced with opening the tour.
+            lastReturnToEdit = model.returnToEditToken
+            lastClear = model.clearToken
+            lastUndo = model.undoToken
+            lastExport = model.exportToken
+            lastAdd = model.addAssetToken
+            lastApple = model.addAppleToken
+            lastMerge = model.mergeToken
+            return
+        }
         if appliedCatalogGroup != model.catalogGroup {
             endInteraction()
             appliedCatalogGroup = model.catalogGroup
@@ -268,10 +322,6 @@ final class FusionController {
         if model.returnToEditToken != lastReturnToEdit {
             lastReturnToEdit = model.returnToEditToken
             returnToEditing()
-        }
-        if model.resetToken != lastReset {
-            lastReset = model.resetToken
-            clearSources()
         }
         if model.clearToken != lastClear { lastClear = model.clearToken; clearSources() }
         if model.undoToken != lastUndo {
@@ -299,7 +349,7 @@ final class FusionController {
     }
 
     func drag(_ value: EntityTargetValue<DragGesture.Value>) {
-        guard appModel?.mergeState == .editing else { return }
+        guard !isTutorialPresented, appModel?.mergeState == .editing else { return }
         let target = value.entity
         guard target.components.has(StudioInputTarget.self) else { return }
         if let owned = transforms.target, owned != target.name { return }
@@ -322,7 +372,8 @@ final class FusionController {
             if let asset {
                 let id = drag.id
                 Task { @MainActor in
-                    guard let template = await template(for: asset), interaction.accepts(id) else { return }
+                    guard let template = await template(for: asset), interaction.accepts(id),
+                          !isTutorialPresented, appModel?.mergeState == .editing else { return }
                     // This task is launched once per gesture, not once per loading interval.
                     let entity = template.clone(recursive: true)
                     entity.name = "Source-\(UUID().uuidString)"
@@ -346,6 +397,7 @@ final class FusionController {
     }
 
     func finishDrag(_ value: EntityTargetValue<DragGesture.Value>) {
+        guard !isTutorialPresented else { return }
         var droppedEntity: Entity?
         // Consume the last event before dropping the captured target.
         if let active = interaction.active, active.target == value.entity.name {
@@ -404,7 +456,7 @@ final class FusionController {
     }
 
     private func canTransform(_ entity: Entity) -> Bool {
-        guard appModel?.mergeState == .editing,
+        guard !isTutorialPresented, appModel?.mergeState == .editing,
               entity.components.has(StudioPlacedObject.self),
               sources.contains(where: { $0 === entity }),
               transforms.target == nil || transforms.target == entity.name else { return false }
@@ -458,7 +510,7 @@ final class FusionController {
     }
 
     private func deleteSource(_ entity: Entity) {
-        guard appModel?.mergeState == .editing,
+        guard !isTutorialPresented, appModel?.mergeState == .editing,
               let index = sources.firstIndex(where: { $0 === entity }) else { return }
         sources.remove(at: index).removeFromParent()
         rebuildFullScaleComposition()
@@ -505,10 +557,11 @@ final class FusionController {
     }
 
     private func addAsset(_ asset: String) {
-        guard appModel?.mergeState == .editing else { return }
+        guard !isTutorialPresented, appModel?.mergeState == .editing else { return }
         let revision = sceneRevision
         Task { @MainActor in
-            guard let template = await template(for: asset), sceneRevision == revision else { return }
+            guard let template = await template(for: asset), sceneRevision == revision,
+                  !isTutorialPresented, appModel?.mergeState == .editing else { return }
             let entity = template.clone(recursive: true)
             entity.name = "Source-\(UUID().uuidString)"
             workbench.addChild(entity)
@@ -524,7 +577,14 @@ final class FusionController {
     private func enableInput(on entity: Entity) {
         entity.components.set(StudioInputTarget())
         if entity.name.hasPrefix("Source-") { entity.components.set(StudioPlacedObject()) }
-        entity.components.set(InputTargetComponent())
+        setTargetInputEnabled(!isTutorialPresented && appModel?.mergeState == .editing, on: entity)
+    }
+
+    private func setTargetInputEnabled(_ enabled: Bool, on entity: Entity) {
+        var target = entity.components[InputTargetComponent.self] ?? InputTargetComponent()
+        target.isEnabled = enabled
+        entity.components.set(target)
+        guard enabled else { entity.components.remove(HoverEffectComponent.self); return }
         var highlight = HoverEffectComponent.HighlightHoverEffectStyle.default
         highlight.strength = 0.35
         entity.components.set(HoverEffectComponent(.highlight(highlight)))
@@ -561,7 +621,7 @@ final class FusionController {
     }
 
     private func beginExport() {
-        guard let model = appModel, !sources.isEmpty, model.mergeState != .processing,
+        guard !isTutorialPresented, let model = appModel, !sources.isEmpty, model.mergeState != .processing,
               !model.isExporting, model.exportURL == nil else { return }
         endInteraction()
         clearExportFiles()
@@ -604,7 +664,7 @@ final class FusionController {
     }
 
     private func beginMerge() {
-        guard let model = appModel, model.mergeState == .editing, !model.isExporting, sources.count >= 2 else { return }
+        guard !isTutorialPresented, let model = appModel, model.mergeState == .editing, !model.isExporting, sources.count >= 2 else { return }
         endInteraction()
         sceneRevision = UUID() // Invalidate any pending non-gesture insertion.
         let request = UUID()
@@ -675,19 +735,13 @@ final class FusionController {
     private func setCatalogCardEnabled(_ enabled: Bool, card: Entity) {
         // Fade the whole card subtree, including Model3D and its backing plate.
         card.components.set(OpacityComponent(opacity: enabled ? 1 : 0.35))
-        if var target = card.components[InputTargetComponent.self] {
-            target.isEnabled = enabled
-            card.components.set(target)
-        }
+        setTargetInputEnabled(enabled && !isTutorialPresented, on: card)
     }
 
     private func setEditorInputEnabled(_ enabled: Bool) {
         for card in catalogCards.values { setCatalogCardEnabled(enabled, card: card) }
-        for entity in sources {
-            if var target = entity.components[InputTargetComponent.self] {
-                target.isEnabled = enabled
-                entity.components.set(target)
-            }
+        for entity in sources where entity.components.has(InputTargetComponent.self) {
+            setTargetInputEnabled(enabled && !isTutorialPresented, on: entity)
         }
     }
 

@@ -1,5 +1,7 @@
 # Tabletop scale and classical Inside lighting
 
+For the later modal tutorial dimming, adaptive card placement, and temporary input lock, see [TutorialPresentation.md](TutorialPresentation.md). The scene fade is separate from the lighting/material controls below.
+
 Subsequent menu update: the menus now face the tracked viewer around fixed visual centers. Static tilt remains only the initial/fallback pose used to derive the Objects center. See the latest README change entry for viewer-facing transforms, dynamic Delete bounds and the five-step tutorial.
 
 ## Visual intent

@@ -14,6 +14,7 @@ final class AppModel {
         case galaxy = "Galaxy"
         var id: String { rawValue }
         var yaw: Float { self == .night ? .pi / 2 : 0 }
+        var title: String { rawValue + " environment" }
         var resourceName: String {
             switch self {
             case .day: "Day"
@@ -37,6 +38,7 @@ final class AppModel {
         case galaxy = "Galaxy"
 
         var id: String { rawValue }
+        var title: String { hdri?.title ?? rawValue }
         var hdri: HDRI? {
             switch self {
             case .system: nil
@@ -76,11 +78,12 @@ final class AppModel {
     var fusionCount = 0
 
     func selectViewMode(_ mode: StudioViewMode) {
-        guard mode.isAvailable(hasMergedSurface: mergeState == .merged) else { return }
+        guard !tutorial.isPresented, mode.isAvailable(hasMergedSurface: mergeState == .merged) else { return }
         viewMode = mode
     }
 
     func addAsset(_ asset: String) {
+        guard !tutorial.isPresented else { return }
         assetToAdd = asset
         addAssetToken += 1
     }

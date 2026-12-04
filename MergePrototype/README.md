@@ -6,7 +6,17 @@ Updated: 2026-12-04
 
 visionOS tabletop composition prototype. Sixteen bundled USDZ assets in two groups can be arranged on a 0.4 × 0.4 m white grid with a 12% translucent white base. New objects normalize to a 0.224 m longest axis. Large presents a live 52.5× copy in the distance with the selected HDRI. **Merge generates a closed union surface, with a pure-white, double-sided material.** Return to Edit restores the original objects. Physical wall thickness is not implemented. Export saves both the unmerged composition and merged mesh as USDZ files inside one ZIP.
 
-## Latest change: grounded, farther/taller Large and Night rotation
+## Latest change: visible modal tutorial and full-width Edit controls
+
+The tour's first card now prefers the right side of Objects. Its third/fourth/fifth cards sit much lower, inward beside Edit; the workbench card is also lower. Directional pointers follow these placements. Every step is clamped to the tracked view's reading cone and comfortable depth. Cards stay stable while reading/pressing buttons, but a substantial turn/walk recovers an out-of-view card. Menu/workbench centers are unaffected.
+
+During the tutorial, a native surroundings dim preference covers passthrough, while the workbench, menus, model presentations and sky branches fade to 32% opacity. The bright tutorial is parented separately from these faded branches. Only the tutorial's Back/Next/Done/Skip/Close controls accept app interaction. Starting it ends captured manipulation and invalidates pending insertions; disabled input targets/hover, guarded handlers, disabled SwiftUI controls and consumed command tokens prevent click-through or delayed actions after dismissal. Closing restores interaction according to Merge state. Initial scene reset and background work can still complete without unlocking editing. Replay is disabled during active export/save presentation.
+
+The Large environment selector and Merge button now fill Edit's content width; Cancel Merge/Return to Edit use the same width. Environment titles are Day environment, Night environment and Galaxy environment. Asset names and Night's rotation are unchanged.
+
+Settings, rendering hierarchy, input/lifecycle behavior and validation limits are documented in [Docs/TutorialPresentation.md](Docs/TutorialPresentation.md). Device Release compilation passed without running a simulator. New host checks passed 135 view-cone placements, turn-away recovery, modal view/add rejection and restoration, tour navigation/replay and environment title/resource mappings. Headset observation is still needed for actual surroundings dimming, native input focus and comfort.
+
+## Previous change: grounded, farther/taller Large and Night rotation
 
 Large is uniformly twice its previous size (52.5× the miniature; a default model has an 11.76 m longest axis). Inside keeps its established twice-Large rule, now 105× the miniature. The horizontal center distance is three times the previous placement distance for the same composition, compensating for doubled bounds when computing that reference. It is at least 10.8 m at entry; the existing 1 m protected-workspace clearance can move an unusually wide composition farther. Large still captures its heading/entry viewpoint once and remains world-fixed while the user walks. The workbench and menu centers keep their current sizes/positions.
 
@@ -254,6 +264,13 @@ swiftc MergePrototype/StudioTutorial.swift Tests/StudioTutorialChecks.swift -o /
 /tmp/merge-tutorial-checks
 swiftc MergePrototype/StudioViewMode.swift MergePrototype/InteractionSession.swift Tests/MenuFacingChecks.swift -o /tmp/merge-menu-facing-checks
 /tmp/merge-menu-facing-checks
+```
+
+Check tutorial visibility/recovery, modal AppModel guards and environment labels:
+
+```sh
+swiftc MergePrototype/StudioViewMode.swift MergePrototype/InteractionSession.swift MergePrototype/StudioTutorial.swift MergePrototype/AppModel.swift Tests/TutorialPresentationChecks.swift -o /tmp/tutorial-presentation-checks
+/tmp/tutorial-presentation-checks
 ```
 
 Check Large placement, measured-floor selection and host geometry/sky transforms:
