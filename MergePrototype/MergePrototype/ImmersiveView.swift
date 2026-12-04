@@ -6,6 +6,7 @@ struct ImmersiveView: View {
     @Environment(AppModel.self) private var model
     @Binding var immersionStyle: ImmersionStyle
     @State private var fusion = FusionController()
+    @AppStorage(StudioTutorial.completionKey) private var hasSeenQuickTour = false
     @GestureState private var isDragging = false
     @GestureState private var isScaling = false
     @GestureState private var isRotating = false
@@ -27,6 +28,14 @@ struct ImmersiveView: View {
                 }
             }
             Attachment(id: "editPalette") { EditPalette(model: model) }
+            Attachment(id: "quickTour") {
+                if let step = model.tutorial.step {
+                    StudioTutorialCard(step: step,
+                        back: { model.tutorial.goBack() },
+                        next: { model.tutorial.advance() },
+                        close: { model.tutorial.dismiss() })
+                }
+            }
             Attachment(id: "objectDeleteZone") {
                 ObjectDeleteTarget(model: model).allowsHitTesting(false)
             }
@@ -74,6 +83,12 @@ struct ImmersiveView: View {
             fusion.endInteraction()
             updateImmersionStyle()
         }
+        .onAppear {
+            if !hasSeenQuickTour, model.tutorial.step == nil { model.tutorial.start() }
+        }
+        .onChange(of: model.tutorial.step) { previous, current in
+            if previous != nil, current == nil { hasSeenQuickTour = true }
+        }
         .onDisappear {
             fusion.stop()
             model.isImmersive = false
@@ -90,10 +105,44 @@ struct ImmersiveView: View {
         fusion.attachHeader(attachments.entity(for: "objectHeader"))
         fusion.attachEditPalette(attachments.entity(for: "editPalette"))
         fusion.attachDeleteZone(attachments.entity(for: "objectDeleteZone"))
+        fusion.attachTutorial(attachments.entity(for: "quickTour"), step: model.tutorial.step)
         for group in ObjectCatalogGroup.allCases {
             for (index, asset) in group.assets.enumerated() {
                 fusion.attachCatalogCard(attachments.entity(for: asset), asset: asset, index: index, group: group)
             }
+        }
+    }
+}
+
+/// A spatial attachment above the relevant area, not a separate system window.
+private struct StudioTutorialCard: View {
+    let step: StudioTutorial.Step
+    let back: () -> Void
+    let next: () -> Void
+    let close: () -> Void
+
+    var body: some View {
+        VStack(spacing: 5) {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack {
+                    Text("Quick tour · \(step.number) of \(StudioTutorial.Step.allCases.count)")
+                        .font(.system(size: 13)).foregroundStyle(.secondary)
+                    Spacer()
+                    Button(action: close) { Image(systemName: "xmark").frame(width: 30, height: 30) }
+                        .buttonStyle(.plain).accessibilityLabel("Close tutorial")
+                }
+                Label(step.title, systemImage: step.symbol).font(.system(size: 21, weight: .semibold))
+                Text(step.message).font(.system(size: 17)).fixedSize(horizontal: false, vertical: true)
+                HStack {
+                    Button("Back", action: back).disabled(step == .objects)
+                    Spacer()
+                    Button("Skip", action: close).buttonStyle(.plain)
+                    Button(step == .export ? "Done" : "Next", action: next).buttonStyle(.borderedProminent)
+                }
+                .controlSize(.small)
+            }
+            .padding(20).frame(width: 340).glassBackgroundEffect()
+            Image(systemName: "arrowtriangle.down.fill").font(.system(size: 18)).foregroundStyle(.white.opacity(0.75))
         }
     }
 }
@@ -166,18 +215,26 @@ private struct EditPalette: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            ZStack(alignment: .trailing) {
+            ZStack {
                 Text("Edit").font(.system(size: 19, weight: .semibold)).frame(maxWidth: .infinity)
-                Button {
-                    guard !model.isCreditsWindowOpen else { return }
-                    model.isCreditsWindowOpen = true
-                    openWindow(id: AppModel.creditsWindowID)
-                } label: {
-                    Image(systemName: "info.circle").font(.system(size: 16)).frame(width: 36, height: 36)
+                HStack {
+                    Button { model.tutorial.start() } label: {
+                        Image(systemName: "questionmark.circle").font(.system(size: 16)).frame(width: 36, height: 36)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Show quick tour")
+                    Spacer()
+                    Button {
+                        guard !model.isCreditsWindowOpen else { return }
+                        model.isCreditsWindowOpen = true
+                        openWindow(id: AppModel.creditsWindowID)
+                    } label: {
+                        Image(systemName: "info.circle").font(.system(size: 16)).frame(width: 36, height: 36)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Credits")
+                    .disabled(model.isCreditsWindowOpen)
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Credits")
-                .disabled(model.isCreditsWindowOpen)
             }
             ViewModeSlider(model: model)
             if model.viewMode == .large {

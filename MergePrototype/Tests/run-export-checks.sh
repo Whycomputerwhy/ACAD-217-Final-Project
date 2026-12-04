@@ -5,7 +5,7 @@ check_dir="$(mktemp -d "${TMPDIR:-/tmp}/MergeExportChecks.XXXXXX")"
 trap 'rm -rf "$check_dir"' EXIT
 mkdir -p "$check_dir/Sources/Checks"
 cp "$project_dir/MergePrototype/MeshBoolean.swift" "$project_dir/MergePrototype/VolumeUnion.swift" "$project_dir/MergePrototype/RealityMeshBridge.swift" "$check_dir/Sources/Checks/"
-cp "$project_dir/MergePrototype/InsideGeometry.swift" "$project_dir/MergePrototype/StudioViewMode.swift" "$project_dir/MergePrototype/AppModel.swift" "$check_dir/Sources/Checks/"
+cp "$project_dir/MergePrototype/InsideGeometry.swift" "$project_dir/MergePrototype/StudioViewMode.swift" "$project_dir/MergePrototype/AppModel.swift" "$project_dir/MergePrototype/StudioTutorial.swift" "$check_dir/Sources/Checks/"
 cp "$project_dir/MergePrototype/InteractionSession.swift" "$project_dir/MergePrototype/StudioExport.swift" "$check_dir/Sources/Checks/"
 cp "$project_dir/Tests/StudioExportChecks.swift" "$check_dir/Sources/Checks/Checks.swift"
 cat > "$check_dir/Package.swift" <<'SWIFT'

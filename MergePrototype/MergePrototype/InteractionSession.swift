@@ -69,12 +69,38 @@ struct InteractionSession {
     }
 }
 
-/// Both menu poses use workbench axes; the object menu rotates around Delete.
+/// Fixed visual centers in workbench axes; initial poses preserve the prior layout.
+/// objectPivot is the legacy Delete origin, not the live rotation pivot.
 enum StudioMenuLayout {
     static let objectPivot = SIMD3<Float>(-0.36 + StudioVisualSettings.menuInset, 0.05, 0.06)
     private static let tilt = simd_quatf(angle: -Float.pi / 15, axis: [1, 0, 0])
     static let objectOrientation = simd_quatf(angle: Float.pi * 25 / 180, axis: [0, 1, 0]) * tilt
     static let editOrientation = simd_quatf(angle: -Float.pi * 25 / 180, axis: [0, 1, 0]) * tilt
+    static let editPosition = SIMD3<Float>(0.34 - StudioVisualSettings.menuInset, 0.18, 0.06)
+    static let headerGap: Float = 0.04875
+    static var objectCenterY: Float {
+        (ObjectDeleteZone(catalogRows: ObjectCatalogGroup.catalogRows).catalogTopY - objectPivot.y + headerGap) / 2
+    }
+    static var objectContentOffset: SIMD3<Float> { [0, -objectCenterY, 0] }
+    static var objectPosition: SIMD3<Float> { objectPivot + objectOrientation.act([0, objectCenterY, 0]) }
+
+    /// +Z faces the viewer. Keep text upright without moving the fixed center.
+    /// At a vertical viewing pole, retain the prior horizontal axis to avoid roll flips.
+    static func facing(position: SIMD3<Float>, viewer: SIMD3<Float>, fallback: simd_quatf) -> simd_quatf {
+        let delta = viewer - position
+        let lengthSquared = simd_length_squared(delta)
+        guard lengthSquared.isFinite, lengthSquared > 1e-8 else { return fallback }
+        let front = simd_normalize(delta)
+        var right = simd_cross(SIMD3<Float>(0, 1, 0), front)
+        if simd_length_squared(right) < 1e-6 {
+            let previous = fallback.act([1, 0, 0])
+            right = previous - front * simd_dot(previous, front)
+            if simd_length_squared(right) < 1e-6 { right = simd_cross(SIMD3<Float>(0, 0, 1), front) }
+        }
+        right = simd_normalize(right)
+        let up = simd_cross(front, right)
+        return simd_quatf(simd_float3x3(columns: (right, up, front))).normalized
+    }
 }
 
 /// Workbench-space drop indicator below the two-column object catalog.
@@ -91,8 +117,9 @@ struct ObjectDeleteZone {
         catalogTopY = center.y + Float(max(1, catalogRows)) * Self.rowSpacing + 0.00675
     }
 
-    func contains(_ point: SIMD3<Float>) -> Bool {
-        let delta = StudioMenuLayout.objectOrientation.inverse.act(point - center)
+    func contains(_ point: SIMD3<Float>, center currentCenter: SIMD3<Float>? = nil,
+                  orientation: simd_quatf = StudioMenuLayout.objectOrientation) -> Bool {
+        let delta = orientation.inverse.act(point - (currentCenter ?? center))
         return abs(delta.x) <= halfExtents.x && abs(delta.y) <= halfExtents.y && abs(delta.z) <= halfExtents.z
     }
 }

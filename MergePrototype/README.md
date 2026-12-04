@@ -6,7 +6,19 @@ Updated: 2026-12-04
 
 visionOS tabletop composition prototype. Sixteen bundled USDZ assets in two groups can be arranged on a 0.4 × 0.4 m white grid with a 12% translucent white base. New objects normalize to a 0.224 m longest axis. Large presents a live 26.25× copy in the distance with the selected HDRI. **Merge generates a closed union surface, with a pure-white, double-sided material.** Return to Edit restores the original objects. Physical wall thickness is not implemented. Export saves both the unmerged composition and merged mesh as USDZ files inside one ZIP.
 
-## Latest change: compact tabletop, monumental Large and warm Inside
+## Latest change: fixed-center viewer-facing menus and a quick tour
+
+Both menus now continuously face the tracked viewer while retaining their workbench-space centers. Only their orientation changes: the workbench, source models, Large/Inside geometry and lights are unaffected. The Objects group rotates around its complete visual center rather than its old Delete pivot, so turning does not swing the whole menu into a different location. Its existing header, cards, collider targets and Delete attachment are recentered locally to preserve their previous initial positions. Edit retains its existing center/scale. Text keeps a world-up orientation, with a stable fallback at vertical viewing poles and for invalid/coincident eye positions.
+
+FusionController retains one SceneEvents.Update subscription, queries the already-running WorldTrackingProvider and converts the last valid world eye into the palette parent's axes. No extra tracking provider, per-frame Task, billboard renderer override or head-following translation is added. Until tracking is available it uses the existing [0, 1.6, 0] fallback; tracking loss retains the last valid eye. The subscription is cancelled on stop. Delete tests use the current attachment center/orientation, including while the viewer moves during a drag; static layout values are not used as the runtime drop volume. Existing captured system pinch, release and one-clone-per-gesture handling are unchanged.
+
+A five-card English quick tour appears on first workspace entry: Objects pickup/group switching; workbench move/two-hand transforms/Delete; Merge/Return to Edit; Large plus Inside once merged; Export of both versions. Objects and workbench get their own spatial anchors; the final three cards appear above Edit. These are facing SwiftUI attachments with a small downward pointer, not extra system windows. Exactly one card is shown at a time, with Back, Next/Done, Skip and Close. Nothing is generated, merged, exported or switched automatically, and Inside remains an explanation rather than a required action or unlock gate for the tour.
+
+Finishing or explicitly closing/skipping persists `studio.quickTour.completed.v1` through AppStorage. A question-mark button to the left of the Edit title restarts the tour at step one at any time. The credits info button stays on the right. If the app exits mid-tour, it has not recorded completion; the next fresh launch can show the tour again. `StudioTutorial.swift` holds pure step content/navigation; AppModel owns its active state, ImmersiveView owns completion persistence/rendering, and FusionController positions the attachment above the relevant area. Merely entering Large/Inside does not open a new tutorial or window.
+
+Validation: visionOS device Release build passed without launching a simulator. Seven host RealityKit viewpoints (including side/back and vertical poles) verified fixed world centers, front-facing/upright orientation, transformed-parent eye conversion, unchanged workbench/source transforms, preserved initial header/Delete positions and live rotated Delete hit/miss behavior. Pure tour checks covered all five steps without scene actions, Back/Next, repeated dismissal, replay and area mapping. Existing 10,000-update/single-spawn, cancellation, late-load rejection, pickup offset, scale/rotation ownership and Delete checks passed. Actual gaze/touch comfort and spatial popup readability still require headset observation.
+
+## Previous change: compact tabletop, monumental Large and warm Inside
 
 The working surface and newly dragged models are 80% of their previous dimensions: 40 × 40 cm and a 22.4 cm default longest axis. A zero-thickness white PBR plane with 12% opacity sits below the grid without depth writes, shadows or input targets. It participates in the workbench's existing lighting. Both menu positions move 5 cm inward; preview/card sizes and rotations remain unchanged. The object menu's square pyramid is replaced by a rectangular cuboid (raw proportions 1 : 0.6 : 0.5), retaining eight shapes. Only that USDZ resource is replaced.
 
@@ -201,7 +213,8 @@ The former Background → System Environment menu route is no longer exposed. Th
 - MergePrototype/RealityMeshBridge.swift — nested RealityKit mesh extraction, white double-sided result creation.
 - MergePrototype/StudioExport.swift — frozen source/mesh snapshots, USDZ composition and white mesh writing, aligned ZIP packaging.
 - MergePrototype/InsideGeometry.swift — interior-point sampling, clearance estimation, entry translation and merged geometry metadata.
-- MergePrototype/StudioViewMode.swift — three view modes, scales and Inside availability.
+- MergePrototype/StudioViewMode.swift — three view modes, centralized visual settings, scales and Inside availability.
+- MergePrototype/StudioTutorial.swift — five explanatory steps, spatial area mapping and navigation without scene-action requirements.
 - MergePrototype/AppModel.swift — observable scene/UI state and edit commands.
 - MergePrototype/MergePrototypeApp.swift — required bootstrap, on-demand credits/save windows and mixed/full ImmersiveSpace.
 - Tests/InteractionSessionChecks.swift — drag/transform ownership, baselines, limits, releases, cancellation, paging and Delete regression checks.
@@ -222,6 +235,15 @@ swiftc -o /tmp/merge-session-checks MergePrototype/StudioViewMode.swift MergePro
 /tmp/merge-session-checks
 ```
 
+Check the explanatory tour and fixed-center menu transforms (the latter uses host RealityKit, not a simulator):
+
+```sh
+swiftc MergePrototype/StudioTutorial.swift Tests/StudioTutorialChecks.swift -o /tmp/merge-tutorial-checks
+/tmp/merge-tutorial-checks
+swiftc MergePrototype/StudioViewMode.swift MergePrototype/InteractionSession.swift Tests/MenuFacingChecks.swift -o /tmp/merge-menu-facing-checks
+/tmp/merge-menu-facing-checks
+```
+
 Check snapping against actual RealityKit visual bounds on macOS:
 
 ```sh
@@ -232,7 +254,7 @@ swiftc -parse-as-library MergePrototype/StudioViewMode.swift MergePrototype/Inte
 Check the bundled HDRI textures and lighting on macOS 26+:
 
 ```sh
-swiftc -parse-as-library MergePrototype/AppModel.swift MergePrototype/StudioViewMode.swift MergePrototype/InteractionSession.swift Tests/HDRIResourceChecks.swift -o /tmp/merge-hdri-checks
+swiftc -parse-as-library MergePrototype/StudioTutorial.swift MergePrototype/AppModel.swift MergePrototype/StudioViewMode.swift MergePrototype/InteractionSession.swift Tests/HDRIResourceChecks.swift -o /tmp/merge-hdri-checks
 MERGE_HDRI_DIRECTORY="$PWD/MergePrototype/Resources" /tmp/merge-hdri-checks
 ```
 

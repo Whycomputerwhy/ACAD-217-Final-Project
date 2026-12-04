@@ -20,6 +20,10 @@ final class FusionController {
     private let workbench = Entity()
     private let paletteRoot = Entity()
     private let objectMenuRoot = Entity()
+    private var editPalette: Entity?
+    private let tutorialRoot = Entity()
+    private var presentationSubscription: EventSubscription?
+    private var lastMenuEye = SIMD3<Float>(0, 1.6, 0)
     private let fullScaleRoot = Entity()
     private let fullScaleComposition = Entity()
     private let fullScaleSky = ModelEntity()
@@ -111,9 +115,11 @@ final class FusionController {
         insideSky.isEnabled = false
         insideSky.model = ModelComponent(mesh: .generateSphere(radius: 60), materials: [RealityMeshBridge.interiorBackdrop()])
         workbench.addChild(paletteRoot)
-        objectMenuRoot.position = StudioMenuLayout.objectPivot
+        objectMenuRoot.position = StudioMenuLayout.objectPosition
         objectMenuRoot.orientation = StudioMenuLayout.objectOrientation
         paletteRoot.addChild(objectMenuRoot)
+        paletteRoot.addChild(tutorialRoot)
+        tutorialRoot.isEnabled = false
         fullScaleRoot.addChild(fullScaleComposition)
         root.addChild(fullScaleSky)
         fullScaleRoot.addChild(contactShadowRoot)
@@ -126,6 +132,9 @@ final class FusionController {
         fullScaleSky.components.set(ModelSortGroupComponent(group: .planarUIAlwaysBehind, order: -100))
         makeWorkbench()
         content.add(root)
+        presentationSubscription = content.subscribe(to: SceneEvents.Update.self) { [weak self] _ in
+            self?.updateMenuFacing()
+        }
         consumeCommands(model: model)
         startPlaneDetection()
         Task { @MainActor in await prepareContactShadow() }
@@ -151,7 +160,7 @@ final class FusionController {
     func attachHeader(_ attachment: Entity?) {
         guard let attachment, !headerAttached else { return }
         headerAttached = true
-        attachment.position = [0, deleteZone.catalogTopY + 0.04875 - StudioMenuLayout.objectPivot.y, 0]
+        attachment.position = SIMD3<Float>(0, deleteZone.catalogTopY + StudioMenuLayout.headerGap - StudioMenuLayout.objectPivot.y, 0) + StudioMenuLayout.objectContentOffset
         attachment.scale = SIMD3(repeating: 0.65)
         objectMenuRoot.addChild(attachment)
     }
@@ -159,7 +168,8 @@ final class FusionController {
     func attachEditPalette(_ attachment: Entity?) {
         guard let attachment, !editAttached else { return }
         editAttached = true
-        attachment.position = [0.34 - StudioVisualSettings.menuInset, 0.18, 0.06]
+        editPalette = attachment
+        attachment.position = StudioMenuLayout.editPosition
         attachment.orientation = StudioMenuLayout.editOrientation
         attachment.scale = SIMD3(repeating: 0.48)
         paletteRoot.addChild(attachment)
@@ -178,7 +188,7 @@ final class FusionController {
         )
         card.name = "Catalog-\(asset)"
         card.isEnabled = group == appModel?.catalogGroup
-        card.position = [Float(index % 2) * 0.06 - 0.03, deleteZone.catalogTopY - Float(index / 2) * ObjectDeleteZone.rowSpacing - StudioMenuLayout.objectPivot.y, 0]
+        card.position = SIMD3<Float>(Float(index % 2) * 0.06 - 0.03, deleteZone.catalogTopY - Float(index / 2) * ObjectDeleteZone.rowSpacing - StudioMenuLayout.objectPivot.y, 0) + StudioMenuLayout.objectContentOffset
         card.addChild(attachment)
         attachment.position.z = 0.003
         // Each attachment has its own target. No estimates of rows in a large panel,
@@ -193,10 +203,53 @@ final class FusionController {
     func attachDeleteZone(_ attachment: Entity?) {
         guard let attachment, !deleteZoneAttached else { return }
         deleteZoneAttached = true
-        attachment.position = .zero
+        attachment.position = StudioMenuLayout.objectContentOffset
         attachment.scale = SIMD3(repeating: 0.65)
         // No collider or input target: the source keeps the same drag until release.
         objectMenuRoot.addChild(attachment)
+    }
+
+    func attachTutorial(_ attachment: Entity?, step: StudioTutorial.Step?) {
+        guard let step, let attachment else { tutorialRoot.isEnabled = false; return }
+        if attachment.parent !== tutorialRoot {
+            tutorialRoot.children.removeAll()
+            attachment.position = .zero
+            attachment.scale = SIMD3(repeating: 0.75)
+            tutorialRoot.addChild(attachment)
+        }
+        // Independent fixed anchors above the area being explained; never reparent
+        // the tour under a rotating menu or move the workbench to show a step.
+        switch step.area {
+        case .objects: tutorialRoot.position = StudioMenuLayout.objectPosition + [0, 0.30, 0]
+        case .workbench: tutorialRoot.position = [0, 0.32, 0.03]
+        case .edit: tutorialRoot.position = StudioMenuLayout.editPosition + [0, 0.30, 0]
+        }
+        tutorialRoot.isEnabled = true
+        updateMenuFacing()
+    }
+
+    private func updateMenuFacing() {
+        if worldProvider.state == .running,
+           let device = worldProvider.queryDeviceAnchor(atTimestamp: CACurrentMediaTime()), device.isTracked {
+            let position = device.originFromAnchorTransform.columns.3
+            lastMenuEye = [position.x, position.y, position.z]
+        }
+        let viewer = paletteRoot.convert(position: lastMenuEye, from: nil)
+        objectMenuRoot.orientation = StudioMenuLayout.facing(position: objectMenuRoot.position, viewer: viewer, fallback: objectMenuRoot.orientation)
+        if let menu = editPalette {
+            menu.orientation = StudioMenuLayout.facing(position: menu.position, viewer: viewer, fallback: menu.orientation)
+        }
+        if tutorialRoot.isEnabled {
+            tutorialRoot.orientation = StudioMenuLayout.facing(position: tutorialRoot.position, viewer: viewer, fallback: tutorialRoot.orientation)
+        }
+        updateDeleteHover()
+    }
+
+    private func updateDeleteHover() {
+        guard let drag = interaction.active, draggedEntity != nil else { return }
+        let center = objectMenuRoot.convert(position: StudioMenuLayout.objectContentOffset, to: workbench)
+        let orientation = objectMenuRoot.orientation(relativeTo: workbench)
+        setDeleteTargeted(!transforms.isActive && !dragWasTransformed && deleteZone.contains(drag.latest, center: center, orientation: orientation))
     }
 
     func consumeCommands(model: AppModel) {
@@ -392,7 +445,7 @@ final class FusionController {
         guard let drag = interaction.active, let entity = draggedEntity else { return }
         let position = objectStart + (drag.latest - drag.start)
         entity.position = snappedPosition(for: entity, requested: position)
-        setDeleteTargeted(!transforms.isActive && !dragWasTransformed && deleteZone.contains(drag.latest))
+        updateDeleteHover()
         syncFullScaleTransform(for: entity)
     }
 
@@ -947,6 +1000,9 @@ final class FusionController {
     }
 
     func stop() {
+        presentationSubscription?.cancel()
+        presentationSubscription = nil
+        tutorialRoot.isEnabled = false
         returnToEditing()
         endInteraction()
         planeTask?.cancel()

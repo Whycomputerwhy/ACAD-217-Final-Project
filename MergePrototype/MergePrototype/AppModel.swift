@@ -48,6 +48,7 @@ final class AppModel {
 
     var phase: Phase = .ready
     var isImmersive = false
+    var tutorial = StudioTutorial()
     var resetToken = 0
     var addAppleToken = 0
     var undoToken = 0

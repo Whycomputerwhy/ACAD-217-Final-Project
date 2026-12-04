@@ -1,5 +1,7 @@
 # Tabletop scale and classical Inside lighting
 
+Subsequent menu update: the menus now face the tracked viewer around fixed visual centers. Static tilt remains only the initial/fallback pose used to derive the Objects center. See the latest README change entry for viewer-facing transforms, dynamic Delete bounds and the five-step tutorial.
+
 ## Visual intent
 
 The editor is a compact 40 cm square with a faint white wash behind its grid. Newly created objects have a 22.4 cm longest axis; preview cards retain their previous size. The distant Large composition grows by 75% in actual world size despite the smaller editor models. Inside remains twice Large.
@@ -92,7 +94,7 @@ All new runtime art controls are together in `StudioVisualSettings` near the top
 | keyOuterAngle | Lighting direction | 62 | 50–90 degrees, >inner | Beam falloff width |
 | keyCastsShadows | Lighting/performance | true | Boolean | One shadow map for structural depth; fill/rim do not cast shadows |
 
-The cuboid is an offline asset: `GenerateBasicShapes.swift` defines its raw width/height/depth as 1/0.6/0.5 m with zero chamfer. The template pipeline normalizes it to a longest axis of 0.224 m. It replaces the square pyramid without changing the eight-card group count. Preview sizes, menu tilt, pinch activation, source scale limits and the 5 cm snap release threshold retain their existing settings.
+The cuboid is an offline asset: `GenerateBasicShapes.swift` defines its raw width/height/depth as 1/0.6/0.5 m with zero chamfer. The template pipeline normalizes it to a longest axis of 0.224 m. It replaces the square pyramid without changing the eight-card group count. Preview sizes, fixed menu centers, pinch activation, source scale limits and the 5 cm snap release threshold retain their existing settings.
 
 ## Layer / execution order
 
