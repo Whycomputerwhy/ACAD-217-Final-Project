@@ -39,6 +39,7 @@
 		100000000000000000000045 /* shape_prism.usdz in Resources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000045; };
 		100000000000000000000046 /* shape_capsule.usdz in Resources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000046; };
 		100000000000000000000047 /* shape_torus.usdz in Resources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000047; };
+		100000000000000000000029 /* StudioExport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000029 /* StudioExport.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -74,6 +75,7 @@
 		200000000000000000000045 /* shape_prism.usdz */ = {isa = PBXFileReference; lastKnownFileType = file; path = Resources/shape_prism.usdz; sourceTree = "<group>"; };
 		200000000000000000000046 /* shape_capsule.usdz */ = {isa = PBXFileReference; lastKnownFileType = file; path = Resources/shape_capsule.usdz; sourceTree = "<group>"; };
 		200000000000000000000047 /* shape_torus.usdz */ = {isa = PBXFileReference; lastKnownFileType = file; path = Resources/shape_torus.usdz; sourceTree = "<group>"; };
+		200000000000000000000029 /* StudioExport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StudioExport.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -111,6 +113,7 @@
 				200000000000000000000027 /* StudioViewMode.swift */,
 				200000000000000000000024 /* RealityMeshBridge.swift */,
 				200000000000000000000023 /* MeshBoolean.swift */,
+				200000000000000000000029 /* StudioExport.swift */,
 				200000000000000000000009 /* Resources/apple.usdz */,
 				200000000000000000000012 /* Resources/chair.usdz */,
 				200000000000000000000013 /* Resources/table.usdz */,
@@ -250,6 +253,7 @@
 				100000000000000000000027 /* StudioViewMode.swift in Sources */,
 				100000000000000000000024 /* RealityMeshBridge.swift in Sources */,
 				100000000000000000000023 /* MeshBoolean.swift in Sources */,
+				100000000000000000000029 /* StudioExport.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

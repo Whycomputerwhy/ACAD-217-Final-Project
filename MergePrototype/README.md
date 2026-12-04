@@ -2,11 +2,25 @@
 
 Updated: 2026-12-04
 
-visionOS tabletop composition prototype. Sixteen bundled USDZ assets in two groups can be arranged on a 0.5 × 0.5 m white grid. Large presents a live 12× copy in the distance with an HDRI or a coexisting Apple environment. **Merge generates a closed union surface, with a pure-white, double-sided material.** Return to Edit restores the original objects. Physical wall thickness and mesh export are not implemented.
+**Local testing constraint: do not boot or launch an Apple Vision Pro / visionOS simulator on this computer. The user reports severe slowdown and explicitly prohibited this on 2026-12-04. Use compilation and host-side file/resource checks. Simulator builds do not authorize running a simulator.**
 
-## Latest change: Day / Night / Galaxy in 4K
+visionOS tabletop composition prototype. Sixteen bundled USDZ assets in two groups can be arranged on a 0.5 × 0.5 m white grid. Large presents a live 12× copy in the distance with an HDRI or a coexisting Apple environment. **Merge generates a closed union surface, with a pure-white, double-sided material.** Return to Edit restores the original objects. Physical wall thickness is not implemented. Export saves both the unmerged composition and merged mesh as USDZ files inside one ZIP.
 
-The three HDRI choices are now Day, Night and Galaxy. They bundle the supplied DayEnvironmentHDRI112_4K_HDR.exr, NightEnvironmentHDRI001_4K_HDR.exr and NightSkyHDRI002_4K_HDR.exr as Day.skybox/Day.exr, Night.skybox/Night.exr and Galaxy.skybox/Galaxy.exr. All three source images are 4096 × 2048. Day is the default selection. The background loads at source resolution; image-based lighting still uses 512 × 512 cube faces. System Environment remains available.
+## Latest change: credits, menu layout and model export
+
+The right menu has a centered Edit title sized to match the apparent Objects heading, plus a small info button. Info opens an on-demand closable Credits window with ambientCG (HDRI) and Poly Haven (models) links. The object pager keeps its dots and arrows without the swipe hint. Delete no longer has the explicit outline. The Inside unlock hint is removed. The HDRI picker appears only in Large and offers Day, Night and Galaxy; the System Environment choice is no longer exposed. Make White was removed.
+
+The complete object menu rotates 25° inward with 12° upward facing tilt around its Delete pivot; the edit menu uses the mirrored inward angle and the same tilt. Object cards, header and Delete move together. Delete tests convert the captured workbench-space grab point into the rotated target's axes. The pivot is 5 cm above the grid so the padded rotated hit volume remains above a physical desk. Source/model transforms, system pinch handling and the 5 cm object snap release rule are unchanged.
+
+Export is available with one or more objects, before or after Merge. It freezes the tabletop composition when pressed and prepares MergeModels.zip off the main actor. Unmerged.usdz retains independently transformed source instances and their original embedded materials/textures by referencing packaged original USDZ assets (one copy per unique asset). Merged.usdz contains the white, double-sided union mesh with indexed positions and vertex normals. Both use Y-up tabletop coordinates in meters and exclude room placement, editor UI, HDRI and interaction components. If Merge already exists, its displayed mesh is reused; otherwise the standard Merge algorithm runs for the captured source geometry without changing editing mode. Merge is temporarily disabled during export preparation to avoid running both expensive jobs together. Editing can continue after the snapshot.
+
+The system save dialog uses a transient standard window, supporting presentation from the immersive editor even on older visionOS versions. The 1 × 1 point save host dismisses after Save or Cancel; it is not a new persistent control panel. Credits and export windows open only in response to their controls, never merely from switching to Inside. Closing/cancelling export clears staged temporary files; leaving the editor cancels in-flight export requests and rejects late completions. Archive output is ZIP32 (with a size guard), with CRC checksums and USDZ-aligned 64-byte payloads; no external executable runs inside the app.
+
+Validation: host-side RealityKit round-tripping passed for all 16 source assets plus a duplicate, including arbitrary rotations/scales, a transformed workbench, original material/texture counts and unchanged source transforms. Export before Merge and export from an existing merged result both produced reopenable USDZs. A dense mesh above 65,535 vertices verified full-width indices, volume and smooth normals. Cancelled exports removed partial files. An independent ZIP reader verified CRCs, stored encoding, unique asset packaging and 64-byte payload alignment. Existing interaction checks passed with additional rotated Delete bounds and above-table checks. The final device Release build passed. Earlier simulator-target compilation passed without validating the native dialogs. These do not establish headset touch comfort or end-to-end native dialog behavior. The attempted isolated simulator UI run was stopped and its temporary device deleted at the user's request; do not repeat it.
+
+## Day / Night / Galaxy in 4K
+
+The three HDRI choices are now Day, Night and Galaxy. They bundle the supplied DayEnvironmentHDRI112_4K_HDR.exr, NightEnvironmentHDRI001_4K_HDR.exr and NightSkyHDRI002_4K_HDR.exr as Day.skybox/Day.exr, Night.skybox/Night.exr and Galaxy.skybox/Galaxy.exr. All three source images are 4096 × 2048. Day is the default selection. The background loads at source resolution; image-based lighting still uses 512 × 512 cube faces. The previous System Environment choice has been removed from the menu.
 
 FusionController now retains only one active environment preset. A replacement is committed only after its request identity/cancellation guard passes; superseded loads cannot repopulate the cache or change the displayed environment. While switching, the previous valid sky remains until the replacement is ready. Leaving HDRI Large mode for Normal, Inside or System Environment releases the active preset, sky material and IBL source references; returning reloads the selected environment. Teardown releases the same references. This removes the previous cache that retained every visited environment. Temporary overlap during loading and renderer-managed allocations can still exist.
 
@@ -73,7 +87,7 @@ Euclid remains pinned to 0.10.8. Its remote tags were checked on 2026-12-02 and 
 
 ## Drag objects to Delete
 
-A Delete rectangle is attached below the left Objects catalog. It is part of the existing world-fixed menu, not a window or an Inside popup. The drop surface stays 4 cm above the workbench; catalog rows and their header grow upward to leave room, keeping the target above a physical table. The SwiftUI attachment is display-only and has no collision/input target. ObjectDeleteZone shares the menu layout and supplies a padded workbench-space hit volume.
+A Delete rectangle is attached below the left Objects catalog. It is part of the existing world-fixed menu, not a window or an Inside popup. The Delete pivot stays 5 cm above the workbench; catalog rows and their header grow upward to leave room, keeping the target above a physical table. The SwiftUI attachment is display-only and has no collision/input target. ObjectDeleteZone shares the menu layout and supplies a padded workbench-space hit volume.
 
 During the existing captured system drag, the latest grab location highlights the target red. Only normal finishDrag/onEnded may commit deletion, and only for that gesture's captured source. endInteraction clears the highlight and never deletes, so GestureState cancellation, scene changes, Merge, Undo and Clear cannot accidentally drop-delete an object. The existing drag movement, snap, pinch activation and async clone guards are unchanged. Removing a source updates object count, Merge availability and the distant Large composition. Duplicate release/removal requests cannot delete another source. Catalog templates/resources are retained. Merged objects remain locked as before; Return to Edit re-enables individual drag deletion.
 
@@ -101,7 +115,7 @@ Tests/LargeViewPlacementChecks.swift checks 36 offset/size/workbench-position co
 
 ## Latest change: Normal / Large / Inside slider
 
-The right panel now has a discrete three-position slider in place of the full-scale toggle. Normal shows the original tabletop, Large shows a distant 12× composition, and Inside shows the merged surface at 24×. Inside is locked until Merge completes; its endpoint is dimmed with a short unlock hint. Moving toward a locked endpoint does not change the current mode. Mode changes finish any captured object drag.
+The right panel now has a discrete three-position slider in place of the full-scale toggle. Normal shows the original tabletop, Large shows a distant 12× composition, and Inside shows the merged surface at 24×. Inside is locked until Merge completes; its endpoint is dimmed with a locked appearance. Moving toward a locked endpoint does not change the current mode. Mode changes finish any captured object drag.
 
 Merge now also prepares a separate inward-facing mesh and an InteriorSample off the UI thread. InsideGeometry scans the closed surface, distributes candidate points across its cross-section, and compares exact point-to-triangle clearances to choose an interior location. It does not assume that the bounding-box center lies inside a concave or disconnected form. The chosen point maps to the user's current tracked device position when entering Inside. WorldTrackingProvider runs alongside plane detection; denying plane sensing does not disable device tracking. If device tracking is unavailable (including unsupported simulator configurations), placement falls back to [0, 1.6, 0].
 
@@ -133,7 +147,7 @@ Dragging a card starts one InteractionSession. It requests at most one clone for
 
 Releasing or cancelling clears the session. A model that finishes loading after its creating gesture has ended is discarded rather than appearing unexpectedly. Existing objects preserve their original grab offset. Their visual bottoms snap within 5 cm of the grid. Changing immersion mode, clearing, undoing, or leaving the view also ends the current interaction.
 
-The right SwiftUI panel contains the Normal / Large / Inside slider, Merge / Return to Edit, Make White, Undo (delete last), and Clear. Its Background menu offers System Environment (visionOS 26+) alongside Day / Night / Galaxy for Large. It remains beside the grid.
+The right SwiftUI panel contains the Normal / Large / Inside slider, Merge / Return to Edit, Export, Undo (delete last), and Clear. Its HDRI menu appears only in Large and offers Day / Night / Galaxy. It remains beside the grid.
 
 ## Assets and collisions
 
@@ -155,7 +169,7 @@ The model transform is world-relative, not head-locked: there is no per-frame de
 
 System Environment uses mixed immersion with immersiveEnvironmentBehavior(.coexist) on visionOS 26+. Full-scale models and the editor stay at the same scene transforms while Apple's user-selected environment remains visible. This mode hides the custom panorama and approximate shadow footprints, cancels pending HDRI loads, and removes custom IBL and receiver overrides. Native grounding shadows remain enabled. Returning to an HDRI selects full immersion and reloads the selected HDRI. The system option is omitted on older visionOS versions.
 
-To use System Environment, select Large, choose Background → System Environment, and select an Apple environment through Home View → Environments if none is active. Adjust immersion using the Digital Crown. The app requests coexistence; it does not programmatically select or download a particular Apple scene. Without an active system environment, mixed immersion shows passthrough. Apple may decline the coexistence preference. The normal editor also permits a user-selected system environment to coexist while in mixed mode.
+The former Background → System Environment menu route is no longer exposed. The internal system case remains for compatibility; an Apple environment can still be selected outside the app through Home View → Environments. Adjust immersion using the Digital Crown. The app requests coexistence; it does not programmatically select or download a particular Apple scene. Without an active system environment, mixed immersion shows passthrough. Apple may decline the coexistence preference. The normal editor also permits a user-selected system environment to coexist while in mixed mode.
 
 ## Files
 
@@ -165,12 +179,14 @@ To use System Environment, select Large, choose Background → System Environmen
 - MergePrototype/MeshBoolean.swift — value-only geometry snapshots, input repair, bounded exact Boolean union and fallback selection.
 - MergePrototype/VolumeUnion.swift — volumetric union, manifold tetrahedral boundary extraction and geometry-based smooth lighting normals.
 - MergePrototype/RealityMeshBridge.swift — nested RealityKit mesh extraction, white double-sided result creation.
+- MergePrototype/StudioExport.swift — frozen source/mesh snapshots, USDZ composition and white mesh writing, aligned ZIP packaging.
 - MergePrototype/InsideGeometry.swift — interior-point sampling, clearance estimation, entry translation and merged geometry metadata.
 - MergePrototype/StudioViewMode.swift — three view modes, scales and Inside availability.
 - MergePrototype/AppModel.swift — observable scene/UI state and edit commands.
-- MergePrototype/MergePrototypeApp.swift — required bootstrap window and mixed/full ImmersiveSpace.
+- MergePrototype/MergePrototypeApp.swift — required bootstrap, on-demand credits/save windows and mixed/full ImmersiveSpace.
 - Tests/InteractionSessionChecks.swift — drag/transform ownership, baselines, limits, releases, cancellation, paging and Delete regression checks.
 - Tests/ObjectTransformChecks.swift — rotated/scaled RealityKit bounds and 5 cm table release.
+- Tests/StudioExportChecks.swift + run-export-checks.sh — real asset/material round-trips, merged export, dense indices and cancellation.
 - Tests/MeshBooleanChecks.swift + run-boolean-checks.sh — macOS geometry, real USDZ, rendering-resource and cancellation checks.
 - Packages/RealityKitContent — retained Reality Composer Pro package.
 - TossGameController.swift — excluded legacy file; do not reactivate.
@@ -200,6 +216,12 @@ swiftc -parse-as-library MergePrototype/AppModel.swift MergePrototype/StudioView
 MERGE_HDRI_DIRECTORY="$PWD/MergePrototype/Resources" /tmp/merge-hdri-checks
 ```
 
+Run model-export checks on the host without launching a simulator:
+
+```sh
+bash Tests/run-export-checks.sh
+```
+
 Run geometry checks on macOS 15+ (downloads the pinned Swift package on first use):
 
 ```sh
@@ -208,7 +230,7 @@ bash Tests/run-boolean-checks.sh
 
 These check exact overlapping/identical/touching unions, reversed winding, reconstructed volume and surface area, removal of contained surfaces, separated components, all sixteen current RealityKit USDZ pairs, a mixed sixteen-model union, double-sided material setup, preservation of imported transforms, and cancellation.
 
-The current suite additionally checks Inside unlock behavior, 24× versus 12× scale, concave/disconnected entry points, device-relative placement math, independent ray containment against all merged asset pairs, and inward lighting material settings. It was run in Release for this update. The earlier Merge-only suite passed Debug as recorded below.
+The geometry suite additionally checks Inside unlock behavior, 24× versus 12× scale, concave/disconnected entry points, device-relative placement math, independent ray containment against all merged asset pairs, and inward lighting material settings. It was run in Release for this update. The earlier Merge-only suite passed Debug as recorded below.
 
 For this Inside update, the extended standalone suite passed Release, and the final app compiled for visionOS device in Release and simulator in Debug. Existing InteractionSession regression checks passed unchanged. The earlier Merge-only suite had also passed Release and Debug, with device/simulator Release builds verified at that point.
 

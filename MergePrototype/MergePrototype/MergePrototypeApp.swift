@@ -13,6 +13,20 @@ struct MergePrototypeApp: App {
         .windowStyle(.plain)
         .defaultSize(width: 1, height: 1)
 
+        WindowGroup(id: AppModel.creditsWindowID) {
+            CreditsWindow().environment(model)
+        }
+        .windowStyle(.plain)
+        .defaultSize(width: 340, height: 180)
+        .windowResizability(.contentSize)
+
+        WindowGroup(id: AppModel.exportWindowID) {
+            ExportSaveWindow().environment(model)
+        }
+        .windowStyle(.plain)
+        .defaultSize(width: 1, height: 1)
+        .windowResizability(.contentSize)
+
         availableStudioSpace
     }
 

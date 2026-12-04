@@ -69,6 +69,14 @@ struct InteractionSession {
     }
 }
 
+/// Both menu poses use workbench axes; the object menu rotates around Delete.
+enum StudioMenuLayout {
+    static let objectPivot = SIMD3<Float>(-0.36, 0.05, 0.06)
+    private static let tilt = simd_quatf(angle: -Float.pi / 15, axis: [1, 0, 0])
+    static let objectOrientation = simd_quatf(angle: Float.pi * 25 / 180, axis: [0, 1, 0]) * tilt
+    static let editOrientation = simd_quatf(angle: -Float.pi * 25 / 180, axis: [0, 1, 0]) * tilt
+}
+
 /// Workbench-space drop indicator below the two-column object catalog.
 /// The extra depth accepts both direct and indirect system drag locations.
 struct ObjectDeleteZone {
@@ -79,12 +87,12 @@ struct ObjectDeleteZone {
 
     init(catalogRows: Int) {
         // Keep the drop surface above the real desk; grow the catalog upward.
-        center = [-0.36, 0.04, 0.06]
+        center = StudioMenuLayout.objectPivot
         catalogTopY = center.y + Float(max(1, catalogRows)) * Self.rowSpacing + 0.00675
     }
 
     func contains(_ point: SIMD3<Float>) -> Bool {
-        let delta = point - center
+        let delta = StudioMenuLayout.objectOrientation.inverse.act(point - center)
         return abs(delta.x) <= halfExtents.x && abs(delta.y) <= halfExtents.y && abs(delta.z) <= halfExtents.z
     }
 }

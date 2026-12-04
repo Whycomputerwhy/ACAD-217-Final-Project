@@ -68,6 +68,12 @@ struct InteractionSessionChecks {
         print("PASS: scale/rotation baselines; simultaneous ownership; scale limits; rebase; cancellation")
         let trash = ObjectDeleteZone(catalogRows: ObjectCatalogGroup.catalogRows)
         precondition(trash.contains(trash.center), "The Delete center must accept a drop")
+        let rotation = StudioMenuLayout.objectOrientation
+        precondition(trash.contains(trash.center + rotation.act([0.06, 0.02, 0.09])), "Tilted Delete accepts local hits")
+        precondition(!trash.contains(trash.center + rotation.act([0.07, 0, 0])), "Tilted Delete rejects outside its width")
+        let upExtent = abs(rotation.act([1,0,0]).y)*trash.halfExtents.x + abs(rotation.act([0,1,0]).y)*trash.halfExtents.y + abs(rotation.act([0,0,1]).y)*trash.halfExtents.z
+        precondition(trash.center.y - upExtent > 0, "The rotated target stays above the real desk")
+        precondition(rotation.act([0,0,1]).x > 0 && StudioMenuLayout.editOrientation.act([0,0,1]).x < 0, "Menus face inward")
         let lastRowY = trash.catalogTopY - Float(ObjectCatalogGroup.catalogRows - 1) * ObjectDeleteZone.rowSpacing
         precondition(!trash.contains([-0.39, lastRowY, 0.06]), "The last catalog row must not overlap Delete")
         precondition(trash.center.y - trash.halfExtents.y > 0, "Delete must remain above the real desk")

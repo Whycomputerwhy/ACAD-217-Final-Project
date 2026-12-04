@@ -5,6 +5,8 @@ import Observation
 @Observable
 final class AppModel {
     static let playSpaceID = "FusionStudio"
+    static let creditsWindowID = "credits"
+    static let exportWindowID = "export-save"
 
     enum HDRI: String, CaseIterable, Identifiable {
         case day = "Day"
@@ -50,12 +52,17 @@ final class AppModel {
     var addAppleToken = 0
     var undoToken = 0
     var clearToken = 0
-    var makeWhiteToken = 0
     enum MergeState { case editing, processing, merged }
     var mergeState: MergeState = .editing
     var objectCount = 0
     var isDeleteTargeted = false
     var catalogGroup: ObjectCatalogGroup = .objects
+    var exportToken = 0
+    var isExporting = false
+    var isCreditsWindowOpen = false
+    var isExportWindowOpen = false
+    var exportURL: URL?
+    var exportError: String?
     var mergeToken = 0
     var returnToEditToken = 0
     var mergeError: String?

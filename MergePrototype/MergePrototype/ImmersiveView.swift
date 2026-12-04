@@ -1,5 +1,6 @@
 import RealityKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct ImmersiveView: View {
     @Environment(AppModel.self) private var model
@@ -114,7 +115,6 @@ private struct CatalogPager: View {
                 ForEach(ObjectCatalogGroup.allCases) { group in
                     Circle().fill(model.catalogGroup == group ? Color.white : Color.white.opacity(0.25)).frame(width: 5, height: 5)
                 }
-                Text("Swipe to switch").font(.system(size: 10)).foregroundStyle(.secondary)
             }
         }
         .padding(.horizontal, 10).frame(width: 177, height: 54).glassBackgroundEffect()
@@ -138,10 +138,6 @@ private struct ObjectDeleteTarget: View {
             .foregroundStyle(model.isDeleteTargeted ? Color.red : Color.white)
             .frame(width: 177, height: 54)
             .background(model.isDeleteTargeted ? Color.red.opacity(0.25) : Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
-            .overlay {
-                RoundedRectangle(cornerRadius: 12)
-                    .strokeBorder(model.isDeleteTargeted ? Color.red : Color.white.opacity(0.35), lineWidth: model.isDeleteTargeted ? 3 : 1)
-            }
             .glassBackgroundEffect()
             .opacity(model.mergeState == .editing ? 1 : 0.35)
     }
@@ -166,23 +162,34 @@ private struct CatalogCard: View {
 
 private struct EditPalette: View {
     @Bindable var model: AppModel
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("EDIT").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-            ViewModeSlider(model: model)
-            Picker("Background", selection: $model.scaledBackground) {
-                if #available(visionOS 26.0, *) {
-                    Text("System Environment").tag(AppModel.ScaledBackground.system)
+            ZStack(alignment: .trailing) {
+                Text("Edit").font(.system(size: 19, weight: .semibold)).frame(maxWidth: .infinity)
+                Button {
+                    guard !model.isCreditsWindowOpen else { return }
+                    model.isCreditsWindowOpen = true
+                    openWindow(id: AppModel.creditsWindowID)
+                } label: {
+                    Image(systemName: "info.circle").font(.system(size: 16)).frame(width: 36, height: 36)
                 }
-                Text("Day").tag(AppModel.ScaledBackground.day)
-                Text("Night").tag(AppModel.ScaledBackground.night)
-                Text("Galaxy").tag(AppModel.ScaledBackground.galaxy)
+                .buttonStyle(.plain)
+                .accessibilityLabel("Credits")
+                .disabled(model.isCreditsWindowOpen)
             }
-            .pickerStyle(.menu).disabled(model.viewMode == .inside)
+            ViewModeSlider(model: model)
+            if model.viewMode == .large {
+                Picker("HDRI", selection: $model.scaledBackground) {
+                    Text("Day").tag(AppModel.ScaledBackground.day)
+                    Text("Night").tag(AppModel.ScaledBackground.night)
+                    Text("Galaxy").tag(AppModel.ScaledBackground.galaxy)
+                }.pickerStyle(.menu)
+            }
             if model.mergeState == .editing {
                 Button("Merge") { model.mergeToken += 1 }
-                    .disabled(model.objectCount < 2)
+                    .disabled(model.objectCount < 2 || model.isExporting)
                     .buttonStyle(.borderedProminent)
             } else {
                 HStack {
@@ -193,17 +200,97 @@ private struct EditPalette: View {
                 }.buttonStyle(.borderedProminent)
             }
             HStack {
-                Button("Make White") { model.makeWhiteToken += 1 }
-                Button("Undo") { model.undoToken += 1 }
-                Button("Clear") { model.clearToken += 1 }
-            }.buttonStyle(.bordered).disabled(model.mergeState != .editing)
+                Button { model.exportToken += 1 } label: {
+                    HStack(spacing: 5) {
+                        if model.isExporting { ProgressView().controlSize(.mini) }
+                        Text("Export")
+                    }
+                }
+                .disabled(model.objectCount == 0 || model.mergeState == .processing || model.isExporting || model.exportURL != nil)
+                Button("Undo") { model.undoToken += 1 }.disabled(model.mergeState != .editing)
+                Button("Clear") { model.clearToken += 1 }.disabled(model.mergeState != .editing)
+            }.buttonStyle(.bordered)
         }
         .padding(16).frame(width: 290).glassBackgroundEffect()
-        .alert("Unable to Merge", isPresented: Binding(
-            get: { model.mergeError != nil }, set: { if !$0 { model.mergeError = nil } }
+        .onChange(of: model.exportURL, initial: true) { _, url in
+            guard url != nil, !model.isExportWindowOpen else { return }
+            model.isExportWindowOpen = true
+            openWindow(id: AppModel.exportWindowID)
+        }
+        .alert(model.exportError != nil ? "Unable to Export" : "Unable to Merge", isPresented: Binding(
+            get: { model.exportError != nil || model.mergeError != nil },
+            set: { if !$0 { model.exportError = nil; model.mergeError = nil } }
         )) {
-            Button("OK") { model.mergeError = nil }
-        } message: { Text(model.mergeError ?? "") }
+            Button("OK") { model.exportError = nil; model.mergeError = nil }
+        } message: { Text(model.exportError ?? model.mergeError ?? "") }
+    }
+}
+
+struct CreditsWindow: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismissWindow) private var dismissWindow
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            HStack {
+                Text("Credits").font(.title3.weight(.semibold))
+                Spacer()
+                Button { dismissWindow(id: AppModel.creditsWindowID) } label: {
+                    Image(systemName: "xmark.circle.fill").font(.title3)
+                }.buttonStyle(.plain).accessibilityLabel("Close credits")
+            }
+            HStack { Text("HDRI from"); Link("ambientCG", destination: URL(string: "https://ambientcg.com/")!) }
+            HStack { Text("Models from"); Link("Poly Haven", destination: URL(string: "https://polyhaven.com/")!) }
+        }
+        .padding(24).frame(width: 340).glassBackgroundEffect()
+        .onAppear { model.isCreditsWindowOpen = true }
+        .onDisappear { model.isCreditsWindowOpen = false }
+    }
+}
+
+/// A transient standard window hosts Files presentation, including on visionOS 2.
+struct ExportSaveWindow: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismissWindow) private var dismissWindow
+    @State private var showExporter = false
+
+    var body: some View {
+        Color.clear.frame(width: 1, height: 1)
+            .task {
+                guard model.exportURL != nil else { finish(); return }
+                await Task.yield()
+                showExporter = true
+            }
+            .fileExporter(isPresented: $showExporter, document: model.exportURL.map(ModelExportDocument.init), contentType: .zip, defaultFilename: "MergeModels") { result in
+                if case let .failure(error) = result { model.exportError = error.localizedDescription }
+                finish()
+            }
+            .onChange(of: showExporter) { _, visible in
+                if !visible { finish() }
+            }
+            .onChange(of: model.exportURL) { _, url in
+                if url == nil { showExporter = false; finish() }
+            }
+            .onDisappear {
+                model.isExportWindowOpen = false
+                model.exportURL = nil
+            }
+    }
+
+    private func finish() {
+        model.exportURL = nil
+        model.isExportWindowOpen = false
+        dismissWindow(id: AppModel.exportWindowID)
+    }
+}
+
+private struct ModelExportDocument: FileDocument {
+    static var readableContentTypes: [UTType] { [.zip] }
+    let url: URL
+    init(_ url: URL) { self.url = url }
+    init(configuration: ReadConfiguration) throws { throw CocoaError(.fileReadUnsupportedScheme) }
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+        try FileWrapper(url: url, options: .immediate)
     }
 }
 
@@ -233,9 +320,6 @@ private struct ViewModeSlider: View {
                         .opacity(mode.isAvailable(hasMergedSurface: model.mergeState == .merged) ? 1 : 0.35)
                         .frame(maxWidth: .infinity)
                 }
-            }
-            if model.mergeState != .merged {
-                Text("Merge to unlock Inside").font(.caption2).foregroundStyle(.secondary)
             }
         }
     }

@@ -19,6 +19,7 @@ final class FusionController {
     private let root = Entity()
     private let workbench = Entity()
     private let paletteRoot = Entity()
+    private let objectMenuRoot = Entity()
     private let fullScaleRoot = Entity()
     private let fullScaleComposition = Entity()
     private let fullScaleSky = ModelEntity()
@@ -71,7 +72,11 @@ final class FusionController {
     private var lastReset = -1
     private var lastUndo = 0
     private var lastClear = 0
-    private var lastWhite = 0
+    private var lastExport = 0
+    private var exportTask: Task<Void, Never>?
+    private var exportWorker: Task<URL, Error>?
+    private var exportRequest = UUID()
+    private var exportDirectory: URL?
     private var lastAdd = 0
     private var lastApple = 0
     private var fullScaleClones: [ObjectIdentifier: Entity] = [:]
@@ -92,6 +97,7 @@ final class FusionController {
         appModel = model
         StudioInputTarget.registerComponent()
         StudioPlacedObject.registerComponent()
+        StudioSourceAsset.registerComponent()
         workbench.name = "Workbench"
         workbench.position = [0, 0.72, -0.9]
         root.addChild(workbench)
@@ -107,6 +113,9 @@ final class FusionController {
         insideBackground.faceCulling = .front
         insideSky.model = ModelComponent(mesh: .generateSphere(radius: 60), materials: [insideBackground])
         workbench.addChild(paletteRoot)
+        objectMenuRoot.position = StudioMenuLayout.objectPivot
+        objectMenuRoot.orientation = StudioMenuLayout.objectOrientation
+        paletteRoot.addChild(objectMenuRoot)
         fullScaleRoot.addChild(fullScaleComposition)
         root.addChild(fullScaleSky)
         fullScaleRoot.addChild(contactShadowRoot)
@@ -144,15 +153,16 @@ final class FusionController {
     func attachHeader(_ attachment: Entity?) {
         guard let attachment, !headerAttached else { return }
         headerAttached = true
-        attachment.position = [-0.36, deleteZone.catalogTopY + 0.04875, 0.06]
+        attachment.position = SIMD3<Float>(-0.36, deleteZone.catalogTopY + 0.04875, 0.06) - StudioMenuLayout.objectPivot
         attachment.scale = SIMD3(repeating: 0.65)
-        paletteRoot.addChild(attachment)
+        objectMenuRoot.addChild(attachment)
     }
 
     func attachEditPalette(_ attachment: Entity?) {
         guard let attachment, !editAttached else { return }
         editAttached = true
         attachment.position = [0.34, 0.18, 0.06]
+        attachment.orientation = StudioMenuLayout.editOrientation
         attachment.scale = SIMD3(repeating: 0.48)
         paletteRoot.addChild(attachment)
     }
@@ -170,7 +180,7 @@ final class FusionController {
         )
         card.name = "Catalog-\(asset)"
         card.isEnabled = group == appModel?.catalogGroup
-        card.position = [-0.39 + Float(index % 2) * 0.06, deleteZone.catalogTopY - Float(index / 2) * ObjectDeleteZone.rowSpacing, 0.06]
+        card.position = SIMD3<Float>(-0.39 + Float(index % 2) * 0.06, deleteZone.catalogTopY - Float(index / 2) * ObjectDeleteZone.rowSpacing, 0.06) - StudioMenuLayout.objectPivot
         card.addChild(attachment)
         attachment.position.z = 0.003
         // Each attachment has its own target. No estimates of rows in a large panel,
@@ -178,17 +188,17 @@ final class FusionController {
         card.components.set(CollisionComponent(shapes: [.generateBox(size: [0.0555, 0.051, 0.008])]))
         enableInput(on: card)
         setCatalogCardEnabled(appModel?.mergeState == .editing, card: card)
-        paletteRoot.addChild(card)
+        objectMenuRoot.addChild(card)
         catalogCards[asset] = card
     }
 
     func attachDeleteZone(_ attachment: Entity?) {
         guard let attachment, !deleteZoneAttached else { return }
         deleteZoneAttached = true
-        attachment.position = deleteZone.center
+        attachment.position = .zero
         attachment.scale = SIMD3(repeating: 0.65)
         // No collider or input target: the source keeps the same drag until release.
-        paletteRoot.addChild(attachment)
+        objectMenuRoot.addChild(attachment)
     }
 
     func consumeCommands(model: AppModel) {
@@ -218,13 +228,10 @@ final class FusionController {
                 refreshState()
             }
         }
-        if model.makeWhiteToken != lastWhite {
-            lastWhite = model.makeWhiteToken
-            if model.mergeState == .editing {
-                let material = SimpleMaterial(color: .white, isMetallic: false)
-                sources.forEach { replaceMaterials(in: $0, with: material) }
-                rebuildFullScaleComposition()
-            }
+        if model.exportURL == nil, !model.isExporting { clearExportFiles() }
+        if model.exportToken != lastExport {
+            lastExport = model.exportToken
+            beginExport()
         }
         if model.addAssetToken != lastAdd { lastAdd = model.addAssetToken; addAsset(model.assetToAdd) }
         if model.addAppleToken != lastApple { lastApple = model.addAppleToken; addAsset("apple") }
@@ -425,6 +432,7 @@ final class FusionController {
                 normalizer.position = -bounds.center * scale
                 let size = simd_max(bounds.extents * scale, SIMD3(repeating: 0.012))
                 wrapper.components.set(CollisionComponent(shapes: [.generateBox(size: size)]))
+                wrapper.components.set(StudioSourceAsset(asset: asset))
                 templates[asset] = wrapper
                 #if DEBUG
                 print("[MergePrototype] template \(asset) ready in \(started.duration(to: .now))")
@@ -470,6 +478,7 @@ final class FusionController {
     private func removeRuntimeComponents(from entity: Entity) {
         entity.components.remove(StudioInputTarget.self)
         entity.components.remove(StudioPlacedObject.self)
+        entity.components.remove(StudioSourceAsset.self)
         entity.components.remove(InputTargetComponent.self)
         entity.components.remove(HoverEffectComponent.self)
         entity.components.remove(CollisionComponent.self)
@@ -480,8 +489,67 @@ final class FusionController {
         for child in entity.children { removeRuntimeComponents(from: child) }
     }
 
+    private func clearExportFiles() {
+        if let directory = exportDirectory { try? FileManager.default.removeItem(at: directory) }
+        exportDirectory = nil
+    }
+
+    private func cancelExport() {
+        exportRequest = UUID()
+        exportWorker?.cancel()
+        exportTask?.cancel()
+        exportWorker = nil
+        exportTask = nil
+        appModel?.isExporting = false
+        appModel?.exportURL = nil
+        clearExportFiles()
+    }
+
+    private func beginExport() {
+        guard let model = appModel, !sources.isEmpty, model.mergeState != .processing,
+              !model.isExporting, model.exportURL == nil else { return }
+        endInteraction()
+        clearExportFiles()
+        model.exportError = nil
+        do {
+            let originals = try StudioExport.captureSources(sources, relativeTo: workbench)
+            let geometry = try sources.map { try RealityMeshBridge.snapshot($0, relativeTo: workbench) }
+            let merged = try mergedEntity.map { try StudioExport.captureMerged($0, relativeTo: workbench) }
+            let directory = FileManager.default.temporaryDirectory.appendingPathComponent("MergeExport-" + UUID().uuidString, isDirectory: true)
+            exportDirectory = directory
+            model.isExporting = true
+            let request = UUID()
+            exportRequest = request
+            let worker = Task.detached(priority: .userInitiated) {
+                try StudioExport.write(sources: originals, originals: geometry, merged: merged, to: directory)
+            }
+            exportWorker = worker
+            exportTask = Task { @MainActor [weak self] in
+                do {
+                    let url = try await worker.value
+                    guard let self, self.exportRequest == request, !Task.isCancelled else {
+                        try? FileManager.default.removeItem(at: directory)
+                        return
+                    }
+                    self.exportWorker = nil
+                    self.exportTask = nil
+                    model.exportURL = url
+                    model.isExporting = false
+                } catch {
+                    try? FileManager.default.removeItem(at: directory)
+                    guard let self, self.exportRequest == request else { return }
+                    self.exportWorker = nil
+                    self.exportTask = nil
+                    self.exportDirectory = nil
+                    model.isExporting = false
+                    if !(error is CancellationError) { model.exportError = error.localizedDescription }
+                }
+            }
+        } catch { model.exportError = error.localizedDescription }
+    }
+
     private func beginMerge() {
-        guard let model = appModel, model.mergeState == .editing, sources.count >= 2 else { return }
+        guard let model = appModel, model.mergeState == .editing, !model.isExporting, sources.count >= 2 else { return }
         endInteraction()
         sceneRevision = UUID() // Invalidate any pending non-gesture insertion.
         let request = UUID()
@@ -601,14 +669,6 @@ final class FusionController {
                 workbench.addChild(line)
             }
         }
-    }
-
-    private func replaceMaterials(in entity: Entity, with material: any RealityKit.Material) {
-        if var model = entity.components[ModelComponent.self] {
-            model.materials = Array(repeating: material, count: max(1, model.materials.count))
-            entity.components.set(model)
-        }
-        for child in entity.children { replaceMaterials(in: child, with: material) }
     }
 
     private func refreshState() {
@@ -889,6 +949,7 @@ final class FusionController {
         returnToEditing()
         endInteraction()
         planeTask?.cancel()
+        cancelExport()
         unloadEnvironment()
         updateLighting()
         warmupTasks.forEach { $0.cancel() }
