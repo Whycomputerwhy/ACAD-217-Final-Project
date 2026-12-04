@@ -1,10 +1,19 @@
 # MergePrototype — developer handoff
 
-Updated: 2026-12-03
+Updated: 2026-12-04
 
 visionOS tabletop composition prototype. Sixteen bundled USDZ assets in two groups can be arranged on a 0.5 × 0.5 m white grid. Large presents a live 12× copy in the distance with an HDRI or a coexisting Apple environment. **Merge generates a closed union surface, with a pure-white, double-sided material.** Return to Edit restores the original objects. Physical wall thickness and mesh export are not implemented.
 
-## Latest change: finer default Merge reconstruction
+## Latest change: Day / Night / Galaxy in 4K
+
+The three HDRI choices are now Day, Night and Galaxy. They bundle the supplied DayEnvironmentHDRI112_4K_HDR.exr, NightEnvironmentHDRI001_4K_HDR.exr and NightSkyHDRI002_4K_HDR.exr as Day.skybox/Day.exr, Night.skybox/Night.exr and Galaxy.skybox/Galaxy.exr. All three source images are 4096 × 2048. Day is the default selection. The background loads at source resolution; image-based lighting still uses 512 × 512 cube faces. System Environment remains available.
+
+FusionController now retains only one active environment preset. A replacement is committed only after its request identity/cancellation guard passes; superseded loads cannot repopulate the cache or change the displayed environment. While switching, the previous valid sky remains until the replacement is ready. Leaving HDRI Large mode for Normal, Inside or System Environment releases the active preset, sky material and IBL source references; returning reloads the selected environment. Teardown releases the same references. This removes the previous cache that retained every visited environment. Temporary overlap during loading and renderer-managed allocations can still exist.
+
+Validation: all three new EXRs decoded and loaded as 4096 × 2048 RealityKit textures on macOS, generated 512-face HDR lighting resources and constructed inward sky materials. Menu mappings/defaults and System Environment mapping passed. Device Release and simulator Debug builds passed; bundled EXRs match the supplied originals byte-for-byte. HDRIResourceChecks.swift retains this resource check. It does not establish headset appearance or measure actual device memory release.
+
+
+## Finer default Merge reconstruction
 
 The volumetric fallback now uses max(longest dimension / 160, 0.5 mm), up from /128 with a 0.8 mm floor. This is 25% more samples along the longest dimension (20% smaller cells for ordinary compositions). No setting or extra menu was added. Small convex inputs still use the existing exact path; topology validation, white materials, cancellation, Return to Edit and interaction behavior are unchanged. This retains more of the source geometry but cannot create detail missing from the input or make sampled reconstruction exact.
 
@@ -124,7 +133,7 @@ Dragging a card starts one InteractionSession. It requests at most one clone for
 
 Releasing or cancelling clears the session. A model that finishes loading after its creating gesture has ended is discarded rather than appearing unexpectedly. Existing objects preserve their original grab offset. Their visual bottoms snap within 5 cm of the grid. Changing immersion mode, clearing, undoing, or leaving the view also ends the current interaction.
 
-The right SwiftUI panel contains the Normal / Large / Inside slider, Merge / Return to Edit, Make White, Undo (delete last), and Clear. Its Background menu offers System Environment (visionOS 26+) alongside Morning / Night / Grass HDRI for Large. It remains beside the grid.
+The right SwiftUI panel contains the Normal / Large / Inside slider, Merge / Return to Edit, Make White, Undo (delete last), and Clear. Its Background menu offers System Environment (visionOS 26+) alongside Day / Night / Galaxy for Large. It remains beside the grid.
 
 ## Assets and collisions
 
@@ -136,7 +145,7 @@ Imported input, collision, hover, physics, manipulation, and image-light receive
 
 ## Lighting
 
-HDRI images are copied inside MorningSky.skybox, NightSky.skybox, and NoonGrass.skybox. They are loaded explicitly from the bundled EXR URLs. The equirectangular image is used both for an inward-facing unlit sky sphere and for generated HDR cubemap lighting.
+HDRI images are copied inside Day.skybox, Night.skybox, and Galaxy.skybox. They are loaded explicitly from the bundled EXR URLs. The equirectangular image is used both for an inward-facing unlit sky sphere and for generated HDR cubemap lighting.
 
 The IBL source is a separate, enabled entity under the scene root. It is not under the full-scale root that is disabled in mixed mode. Only entities with actual ModelComponents receive explicit HDRI lighting, and only when full-scale view, an HDRI background, and a valid environment resource are active. Leaving the HDRI background removes those receiver overrides and restores system lighting. There is no artificial floor plane covering the panorama.
 
@@ -144,7 +153,7 @@ Full-scale model leaves now carry GroundingShadowComponent. Because the panorama
 
 The model transform is world-relative, not head-locked: there is no per-frame device/head pose update that repositions the full-scale composition. visionOS updates the viewing cameras automatically as the person moves, providing different views around the stationary model.
 
-System Environment uses mixed immersion with immersiveEnvironmentBehavior(.coexist) on visionOS 26+. Full-scale models and the editor stay at the same scene transforms while Apple's user-selected environment remains visible. This mode hides the custom panorama and approximate shadow footprints, cancels pending HDRI loads, and removes custom IBL and receiver overrides. Native grounding shadows remain enabled. Returning to an HDRI selects full immersion and restores that HDRI from the cache. The system option is omitted on older visionOS versions.
+System Environment uses mixed immersion with immersiveEnvironmentBehavior(.coexist) on visionOS 26+. Full-scale models and the editor stay at the same scene transforms while Apple's user-selected environment remains visible. This mode hides the custom panorama and approximate shadow footprints, cancels pending HDRI loads, and removes custom IBL and receiver overrides. Native grounding shadows remain enabled. Returning to an HDRI selects full immersion and reloads the selected HDRI. The system option is omitted on older visionOS versions.
 
 To use System Environment, select Large, choose Background → System Environment, and select an Apple environment through Home View → Environments if none is active. Adjust immersion using the Digital Crown. The app requests coexistence; it does not programmatically select or download a particular Apple scene. Without an active system environment, mixed immersion shows passthrough. Apple may decline the coexistence preference. The normal editor also permits a user-selected system environment to coexist while in mixed mode.
 
@@ -182,6 +191,13 @@ Check snapping against actual RealityKit visual bounds on macOS:
 ```sh
 swiftc -parse-as-library MergePrototype/InteractionSession.swift Tests/ObjectTransformChecks.swift -o /tmp/merge-transform-checks
 /tmp/merge-transform-checks
+```
+
+Check the bundled HDRI textures and lighting on macOS 26+:
+
+```sh
+swiftc -parse-as-library MergePrototype/AppModel.swift MergePrototype/StudioViewMode.swift MergePrototype/InteractionSession.swift Tests/HDRIResourceChecks.swift -o /tmp/merge-hdri-checks
+MERGE_HDRI_DIRECTORY="$PWD/MergePrototype/Resources" /tmp/merge-hdri-checks
 ```
 
 Run geometry checks on macOS 15+ (downloads the pinned Swift package on first use):

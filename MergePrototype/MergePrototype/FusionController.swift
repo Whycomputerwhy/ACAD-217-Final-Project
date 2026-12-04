@@ -79,7 +79,7 @@ final class FusionController {
         let texture: TextureResource
         let lighting: EnvironmentResource
     }
-    private var environments: [AppModel.HDRI: EnvironmentPreset] = [:]
+    private var activeEnvironment: (hdri: AppModel.HDRI, preset: EnvironmentPreset)?
     private var environmentTask: Task<Void, Never>?
     private var requestedHDRI: AppModel.HDRI?
     private var environmentRequest = UUID()
@@ -639,7 +639,7 @@ final class FusionController {
         updateWorkbenchModelVisibility()
         if mode == .inside { positionInsideView() }
         rebuildFullScaleComposition()
-        configureBackground(appModel?.scaledBackground ?? .morning)
+        configureBackground(appModel?.scaledBackground ?? .day)
     }
 
     private func positionInsideView() {
@@ -691,11 +691,7 @@ final class FusionController {
         if usesHDRI, let hdri = background.hdri {
             if requestedHDRI != hdri { loadHDRI(hdri) }
         } else {
-            environmentRequest = UUID()
-            environmentTask?.cancel()
-            requestedHDRI = nil
-            hasEnvironment = false
-            environmentLight.components.remove(ImageBasedLightComponent.self)
+            unloadEnvironment()
         }
         updateLighting()
     }
@@ -806,30 +802,48 @@ final class FusionController {
         for child in entity.children { applyLighting(to: child, enabled: enabled) }
     }
 
+    private func unloadEnvironment() {
+        environmentRequest = UUID()
+        environmentTask?.cancel()
+        environmentTask = nil
+        requestedHDRI = nil
+        hasEnvironment = false
+        activeEnvironment = nil
+        fullScaleSky.model = nil
+        environmentLight.components.remove(ImageBasedLightComponent.self)
+    }
+
     private func loadHDRI(_ hdri: AppModel.HDRI) {
         requestedHDRI = hdri
         environmentRequest = UUID()
         let request = environmentRequest
         environmentTask?.cancel()
         environmentTask = Task { @MainActor in
+            defer {
+                if environmentRequest == request { environmentTask = nil }
+            }
             do {
                 let preset: EnvironmentPreset
-                if let cached = environments[hdri] { preset = cached }
-                else {
+                if let cached = activeEnvironment, cached.hdri == hdri {
+                    preset = cached.preset
+                } else {
                     guard let url = Bundle.main.url(forResource: hdri.resourceName, withExtension: "exr", subdirectory: "\(hdri.resourceName).skybox") else {
                         throw CocoaError(.fileNoSuchFile)
                     }
                     let texture = try await TextureResource(contentsOf: url, withName: hdri.resourceName, options: .init(semantic: .hdrColor))
+                    try Task.checkCancellation()
                     guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
                           let image = CGImageSourceCreateImageAtIndex(source, 0, [kCGImageSourceShouldAllowFloat: true] as CFDictionary) else {
                         throw CocoaError(.fileReadCorruptFile)
                     }
                     let cube = try await TextureResource(cubeFromEquirectangular: image, named: "\(hdri.resourceName)-light", quality: .normal, faceSize: 512, options: .init(semantic: .hdrColor))
+                    try Task.checkCancellation()
                     let lighting = try await EnvironmentResource(cube: cube, options: .init())
                     preset = EnvironmentPreset(texture: texture, lighting: lighting)
-                    environments[hdri] = preset
                 }
+                // A cancelled or older load must never replace the active scene/cache.
                 guard environmentRequest == request, !Task.isCancelled else { return }
+                activeEnvironment = (hdri, preset)
                 environmentLight.components.set(ImageBasedLightComponent(source: .single(preset.lighting), intensityExponent: 1))
                 hasEnvironment = true
                 var material = UnlitMaterial(texture: preset.texture)
@@ -837,8 +851,10 @@ final class FusionController {
                 fullScaleSky.model = ModelComponent(mesh: .generateSphere(radius: 60), materials: [material])
                 updateLighting()
             } catch {
+                guard environmentRequest == request, !Task.isCancelled else { return }
+                requestedHDRI = nil
                 print("[MergePrototype] HDRI \(hdri.resourceName) failed: \(error)")
-                // Keep RealityKit's default illumination if no HDRI has loaded.
+                // Preserve the previous valid environment, or system illumination.
             }
         }
     }
@@ -873,7 +889,8 @@ final class FusionController {
         returnToEditing()
         endInteraction()
         planeTask?.cancel()
-        environmentTask?.cancel()
+        unloadEnvironment()
+        updateLighting()
         warmupTasks.forEach { $0.cancel() }
         templateLoads.values.forEach { $0.cancel() }
         session.stop()
@@ -908,7 +925,7 @@ final class FusionController {
             for hdri in AppModel.HDRI.allCases {
                 loadHDRI(hdri)
                 await environmentTask?.value
-                precondition(environments[hdri] != nil, "HDRI failed: \(hdri.resourceName)")
+                precondition(activeEnvironment?.hdri == hdri, "HDRI failed: \(hdri.resourceName)")
                 precondition(environmentLight.isEnabledInHierarchy, "IBL must be enabled")
                 precondition(hasReceiver(in: sample), "Workbench model must receive HDRI")
                 precondition(!hasInput(in: fullScaleComposition), "Full-scale copies must never capture gestures")

@@ -7,15 +7,15 @@ final class AppModel {
     static let playSpaceID = "FusionStudio"
 
     enum HDRI: String, CaseIterable, Identifiable {
-        case morning = "Morning"
+        case day = "Day"
         case night = "Night"
-        case grass = "Grass"
+        case galaxy = "Galaxy"
         var id: String { rawValue }
         var resourceName: String {
             switch self {
-            case .morning: "MorningSky"
-            case .night: "NightSky"
-            case .grass: "NoonGrass"
+            case .day: "Day"
+            case .night: "Night"
+            case .galaxy: "Galaxy"
             }
         }
     }
@@ -29,17 +29,17 @@ final class AppModel {
 
     enum ScaledBackground: String, CaseIterable, Identifiable {
         case system = "System Environment"
-        case morning = "Morning"
+        case day = "Day"
         case night = "Night"
-        case grass = "Grass"
+        case galaxy = "Galaxy"
 
         var id: String { rawValue }
         var hdri: HDRI? {
             switch self {
             case .system: nil
-            case .morning: .morning
+            case .day: .day
             case .night: .night
-            case .grass: .grass
+            case .galaxy: .galaxy
             }
         }
     }
@@ -62,7 +62,7 @@ final class AppModel {
     var addAssetToken = 0
     var assetToAdd = "apple"
     var viewMode: StudioViewMode = .normal
-    var scaledBackground: ScaledBackground = .morning
+    var scaledBackground: ScaledBackground = .day
     var inspectionEnabled = false
     var fusionCount = 0
 

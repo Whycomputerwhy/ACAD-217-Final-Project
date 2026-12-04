@@ -21,9 +21,9 @@
 		100000000000000000000015 /* Resources/ukulele.usdz in Resources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000016 /* Resources/ukulele.usdz */; };
 		100000000000000000000016 /* Resources/eraser.usdz in Resources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000017 /* Resources/eraser.usdz */; };
 		100000000000000000000017 /* Resources/pen.usdz in Resources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000018 /* Resources/pen.usdz */; };
-		100000000000000000000018 /* Resources/MorningSky.skybox in Resources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000019 /* Resources/MorningSky.skybox */; };
-		100000000000000000000019 /* Resources/NightSky.skybox in Resources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000020 /* Resources/NightSky.skybox */; };
-		100000000000000000000020 /* Resources/NoonGrass.skybox in Resources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000021 /* Resources/NoonGrass.skybox */; };
+		100000000000000000000018 /* Resources/Day.skybox in Resources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000019 /* Resources/Day.skybox */; };
+		100000000000000000000019 /* Resources/Night.skybox in Resources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000020 /* Resources/Night.skybox */; };
+		100000000000000000000020 /* Resources/Galaxy.skybox in Resources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000021 /* Resources/Galaxy.skybox */; };
 		100000000000000000000022 /* InteractionSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000022 /* InteractionSession.swift */; };
 		100000000000000000000023 /* MeshBoolean.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000023 /* MeshBoolean.swift */; };
 		100000000000000000000024 /* RealityMeshBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000024 /* RealityMeshBridge.swift */; };
@@ -57,9 +57,9 @@
 		200000000000000000000016 /* Resources/ukulele.usdz */ = {isa = PBXFileReference; lastKnownFileType = file; path = Resources/ukulele.usdz; sourceTree = "<group>"; };
 		200000000000000000000017 /* Resources/eraser.usdz */ = {isa = PBXFileReference; lastKnownFileType = file; path = Resources/eraser.usdz; sourceTree = "<group>"; };
 		200000000000000000000018 /* Resources/pen.usdz */ = {isa = PBXFileReference; lastKnownFileType = file; path = Resources/pen.usdz; sourceTree = "<group>"; };
-		200000000000000000000019 /* Resources/MorningSky.skybox */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Resources/MorningSky.skybox; sourceTree = "<group>"; };
-		200000000000000000000020 /* Resources/NightSky.skybox */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Resources/NightSky.skybox; sourceTree = "<group>"; };
-		200000000000000000000021 /* Resources/NoonGrass.skybox */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Resources/NoonGrass.skybox; sourceTree = "<group>"; };
+		200000000000000000000019 /* Resources/Day.skybox */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Resources/Day.skybox; sourceTree = "<group>"; };
+		200000000000000000000020 /* Resources/Night.skybox */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Resources/Night.skybox; sourceTree = "<group>"; };
+		200000000000000000000021 /* Resources/Galaxy.skybox */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Resources/Galaxy.skybox; sourceTree = "<group>"; };
 		200000000000000000000022 /* InteractionSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InteractionSession.swift; sourceTree = "<group>"; };
 		200000000000000000000023 /* MeshBoolean.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeshBoolean.swift; sourceTree = "<group>"; };
 		200000000000000000000024 /* RealityMeshBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RealityMeshBridge.swift; sourceTree = "<group>"; };
@@ -119,9 +119,9 @@
 				200000000000000000000016 /* Resources/ukulele.usdz */,
 				200000000000000000000017 /* Resources/eraser.usdz */,
 				200000000000000000000018 /* Resources/pen.usdz */,
-				200000000000000000000019 /* Resources/MorningSky.skybox */,
-				200000000000000000000020 /* Resources/NightSky.skybox */,
-				200000000000000000000021 /* Resources/NoonGrass.skybox */,
+				200000000000000000000019 /* Resources/Day.skybox */,
+				200000000000000000000020 /* Resources/Night.skybox */,
+				200000000000000000000021 /* Resources/Galaxy.skybox */,
 				200000000000000000000040 /* shape_box.usdz */,
 				200000000000000000000041 /* shape_sphere.usdz */,
 				200000000000000000000042 /* shape_cylinder.usdz */,
@@ -226,9 +226,9 @@
 				100000000000000000000045 /* shape_prism.usdz in Resources */,
 				100000000000000000000046 /* shape_capsule.usdz in Resources */,
 				100000000000000000000047 /* shape_torus.usdz in Resources */,
-				100000000000000000000018 /* Resources/MorningSky.skybox in Resources */,
-				100000000000000000000019 /* Resources/NightSky.skybox in Resources */,
-				100000000000000000000020 /* Resources/NoonGrass.skybox in Resources */,
+				100000000000000000000018 /* Resources/Day.skybox in Resources */,
+				100000000000000000000019 /* Resources/Night.skybox in Resources */,
+				100000000000000000000020 /* Resources/Galaxy.skybox in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

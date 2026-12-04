@@ -175,9 +175,9 @@ private struct EditPalette: View {
                 if #available(visionOS 26.0, *) {
                     Text("System Environment").tag(AppModel.ScaledBackground.system)
                 }
-                Text("Morning HDRI").tag(AppModel.ScaledBackground.morning)
-                Text("Night HDRI").tag(AppModel.ScaledBackground.night)
-                Text("Grass HDRI").tag(AppModel.ScaledBackground.grass)
+                Text("Day").tag(AppModel.ScaledBackground.day)
+                Text("Night").tag(AppModel.ScaledBackground.night)
+                Text("Galaxy").tag(AppModel.ScaledBackground.galaxy)
             }
             .pickerStyle(.menu).disabled(model.viewMode == .inside)
             if model.mergeState == .editing {
