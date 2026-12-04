@@ -26,6 +26,21 @@ enum RealityMeshBridge {
         return parts
     }
 
+    /// Capture immutable mesh positions in the source root's canonical axes once.
+    /// Includes imported child/mesh-instance transforms without the movable root.
+    static func supportPoints(_ source: Entity) throws -> [SIMD3<Float>] {
+        let parts = try snapshot(source, relativeTo: source)
+        var points: [SIMD3<Float>] = []
+        points.reserveCapacity(parts.reduce(0) { $0 + $1.positions.count })
+        for part in parts {
+            for position in part.positions {
+                let p = part.transform * SIMD4<Float>(position, 1)
+                points.append([p.x, p.y, p.z])
+            }
+        }
+        return points
+    }
+
     static func entity(from mesh: Euclid.Mesh) async throws -> ModelEntity {
         let resource = try await MeshResource.generate(triangles: mesh)
         var white = PhysicallyBasedMaterial()

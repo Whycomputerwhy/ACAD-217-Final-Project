@@ -35,6 +35,9 @@ final class FusionController {
     private var presentationMode: StudioViewMode = .normal
     private var needsLargePlacement = false
     private var largeForward = SIMD3<Float>(0, 0, -1)
+    private var largeEntryEye = SIMD3<Float>(0, 1.6, 0)
+    private var largeFloorHeight: Float = 0
+    private var floorSurfaces: [UUID: LargeViewPlacement.FloorSurface] = [:]
     private let contactShadowRoot = Entity()
     private var contactShadowMaterial: UnlitMaterial?
     private var contactShadows: [ObjectIdentifier: ModelEntity] = [:]
@@ -84,6 +87,8 @@ final class FusionController {
     private var lastAdd = 0
     private var lastApple = 0
     private var fullScaleClones: [ObjectIdentifier: Entity] = [:]
+    private var fullScaleSupportPoints: [ObjectIdentifier: [SIMD3<Float>]] = [:]
+    private var fullScaleMinimumYs: [ObjectIdentifier: Float] = [:]
     private struct EnvironmentPreset {
         let texture: TextureResource
         let lighting: EnvironmentResource
@@ -124,7 +129,6 @@ final class FusionController {
         root.addChild(fullScaleSky)
         fullScaleRoot.addChild(contactShadowRoot)
         fullScaleRoot.position = [0, 0, -3.6]
-        fullScaleComposition.position.y = -workSurfaceHeight * fullScaleFactor
         fullScaleRoot.isEnabled = false
         fullScaleSky.name = "HDRISky"
         fullScaleSky.isEnabled = false
@@ -783,10 +787,35 @@ final class FusionController {
         let eye = pose.map { SIMD3<Float>($0.columns.3.x, $0.columns.3.y, $0.columns.3.z) } ?? [0, 1.6, 0]
         let heading = pose.map { -SIMD3<Float>($0.columns.2.x, 0, $0.columns.2.z) } ?? [0, 0, -1]
         let desk = workbench.position(relativeTo: root)
+        largeEntryEye = eye
+        largeFloorHeight = LargeViewPlacement.floorHeight(surfaces: Array(floorSurfaces.values), eye: eye, fallback: largeFloorHeight)
         largeForward = LargeViewPlacement.forward(eye: eye, workbench: desk, fallback: heading)
         let bounds = fullScaleComposition.visualBounds(relativeTo: fullScaleRoot)
-        fullScaleRoot.position = LargeViewPlacement.translation(min: bounds.min, max: bounds.max, eye: eye, workbench: desk, forward: largeForward)
+        fullScaleRoot.position = LargeViewPlacement.translation(min: bounds.min, max: bounds.max, eye: eye, workbench: desk, forward: largeForward, floorHeight: largeFloorHeight)
         needsLargePlacement = false
+    }
+
+    private func refreshLargeFloor() {
+        guard isFullScale else { return }
+        let height = LargeViewPlacement.floorHeight(surfaces: Array(floorSurfaces.values), eye: largeEntryEye, fallback: largeFloorHeight)
+        guard abs(height - largeFloorHeight) > LargeViewPlacement.floorUpdateTolerance else { return }
+        largeFloorHeight = height
+        alignLargeToGround()
+    }
+
+    private func alignLargeToGround() {
+        guard isFullScale, !fullScaleClones.isEmpty else { return }
+        guard let minimumY = fullScaleMinimumYs.values.min() else { return }
+        fullScaleRoot.position.y = LargeViewPlacement.groundedY(minimumY: minimumY, floorHeight: largeFloorHeight)
+        // Shadows share the actual composition's ground, even for centered meshes
+        // and floating source objects whose minimum Y is not the tabletop origin.
+        contactShadowRoot.position.y = minimumY
+        for source in mergedEntity.map({ [$0] }) ?? sources {
+            let key = ObjectIdentifier(source)
+            if let clone = fullScaleClones[key], let bottom = fullScaleMinimumYs[key] {
+                updateContactShadow(for: source, clone: clone, minimumY: bottom)
+            }
+        }
     }
 
     private func keepLargeViewClearOfWorkbench() {
@@ -817,6 +846,8 @@ final class FusionController {
         contactShadowRoot.children.removeAll()
         contactShadows.removeAll()
         fullScaleClones.removeAll()
+        fullScaleSupportPoints.removeAll()
+        fullScaleMinimumYs.removeAll()
         guard isFullScale else { return }
         for source in mergedEntity.map({ [$0] }) ?? sources {
             let clone = source.clone(recursive: true)
@@ -827,17 +858,23 @@ final class FusionController {
             enableGroundingShadows(on: clone)
             applyFullScaleTransform(from: source, to: clone)
             fullScaleComposition.addChild(clone)
-            fullScaleClones[ObjectIdentifier(source)] = clone
+            let key = ObjectIdentifier(source)
+            fullScaleClones[key] = clone
+            // Originals may rotate, so a rotated box bound is not a valid floor
+            // contact for a sphere/scanned mesh. The merged mesh stays axis-aligned
+            // and locked; its Y bound is exact without caching its dense vertices.
+            if mergedEntity == nil { fullScaleSupportPoints[key] = try? RealityMeshBridge.supportPoints(clone) }
+            updateLargeMinimum(for: source, clone: clone)
             if let material = contactShadowMaterial {
                 let shadow = ModelEntity(mesh: .generatePlane(width: 1, depth: 1), materials: [material])
                 shadow.name = "ContactShadow"
                 contactShadowRoot.addChild(shadow)
                 contactShadows[ObjectIdentifier(source)] = shadow
-                updateContactShadow(for: source, clone: clone)
             }
         }
         if !fullScaleClones.isEmpty {
             if needsLargePlacement { positionLargeView() }
+            alignLargeToGround()
             keepLargeViewClearOfWorkbench()
         } else {
             needsLargePlacement = true
@@ -848,8 +885,19 @@ final class FusionController {
     private func syncFullScaleTransform(for source: Entity) {
         guard isFullScale, let clone = fullScaleClones[ObjectIdentifier(source)] else { return }
         applyFullScaleTransform(from: source, to: clone)
+        updateLargeMinimum(for: source, clone: clone)
+        alignLargeToGround()
         keepLargeViewClearOfWorkbench()
-        updateContactShadow(for: source, clone: clone)
+    }
+
+    private func updateLargeMinimum(for source: Entity, clone: Entity) {
+        let key = ObjectIdentifier(source)
+        if let points = fullScaleSupportPoints[key],
+           let y = LargeViewPlacement.minimumY(points: points, transform: clone.transformMatrix(relativeTo: fullScaleRoot)) {
+            fullScaleMinimumYs[key] = y
+        } else {
+            fullScaleMinimumYs[key] = clone.visualBounds(relativeTo: fullScaleRoot).min.y
+        }
     }
 
     private func enableGroundingShadows(on entity: Entity) {
@@ -859,10 +907,10 @@ final class FusionController {
         for child in entity.children { enableGroundingShadows(on: child) }
     }
 
-    private func updateContactShadow(for source: Entity, clone: Entity) {
+    private func updateContactShadow(for source: Entity, clone: Entity, minimumY: Float) {
         guard let shadow = contactShadows[ObjectIdentifier(source)] else { return }
         let bounds = clone.visualBounds(relativeTo: fullScaleRoot)
-        let height = max(0, bounds.min.y)
+        let height = max(0, minimumY - contactShadowRoot.position.y)
         // A panorama has no planar shadow receiver. This soft footprint supplies
         // a contact cue without covering the HDRI with an opaque floor.
         let fade = max(0, 1 - height / 1.5)
@@ -958,11 +1006,16 @@ final class FusionController {
                 // A cancelled or older load must never replace the active scene/cache.
                 guard environmentRequest == request, !Task.isCancelled else { return }
                 activeEnvironment = (hdri, preset)
-                environmentLight.components.set(ImageBasedLightComponent(source: .single(preset.lighting), intensityExponent: 1))
+                var ibl = ImageBasedLightComponent(source: .single(preset.lighting), intensityExponent: 1)
+                ibl.inheritsRotation = true
+                let orientation = simd_quatf(angle: hdri.yaw, axis: [0, 1, 0])
+                environmentLight.orientation = orientation
+                environmentLight.components.set(ibl)
+                fullScaleSky.orientation = orientation
                 hasEnvironment = true
                 var material = UnlitMaterial(texture: preset.texture)
                 material.faceCulling = .front
-                fullScaleSky.model = ModelComponent(mesh: .generateSphere(radius: 60), materials: [material])
+                fullScaleSky.model = ModelComponent(mesh: .generateSphere(radius: StudioVisualSettings.largeSkyRadius), materials: [material])
                 updateLighting()
             } catch {
                 guard environmentRequest == request, !Task.isCancelled else { return }
@@ -989,7 +1042,16 @@ final class FusionController {
                 guard detectPlanes else { return }
                 for await update in planeProvider.anchorUpdates {
                     guard !Task.isCancelled else { return }
-                    guard update.event != .removed, update.anchor.classification == .table,
+                    let anchor = update.anchor
+                    if update.event != .removed, anchor.classification == .floor {
+                        let extent = anchor.geometry.extent
+                        floorSurfaces[anchor.id] = .init(originFromExtent: anchor.originFromAnchorTransform * extent.anchorFromExtentTransform,
+                                                         extent: [extent.width, extent.height])
+                        refreshLargeFloor()
+                        continue
+                    }
+                    if floorSurfaces.removeValue(forKey: anchor.id) != nil { refreshLargeFloor() }
+                    guard update.event != .removed, anchor.classification == .table,
                           presentationMode == .normal, !placementLocked, interaction.active == nil, sources.isEmpty else { continue }
                     let plane = update.anchor.originFromAnchorTransform.columns.3
                     workbench.transform = Transform(translation: [plane.x, plane.y + 0.002, plane.z - 0.10])

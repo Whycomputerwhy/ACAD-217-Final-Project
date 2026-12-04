@@ -13,6 +13,7 @@ final class AppModel {
         case night = "Night"
         case galaxy = "Galaxy"
         var id: String { rawValue }
+        var yaw: Float { self == .night ? .pi / 2 : 0 }
         var resourceName: String {
             switch self {
             case .day: "Day"

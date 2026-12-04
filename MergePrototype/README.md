@@ -4,9 +4,21 @@ Updated: 2026-12-04
 
 **Local testing constraint: do not boot or launch an Apple Vision Pro / visionOS simulator on this computer. The user reports severe slowdown and explicitly prohibited this on 2026-12-04. Use compilation and host-side file/resource checks. Simulator builds do not authorize running a simulator.**
 
-visionOS tabletop composition prototype. Sixteen bundled USDZ assets in two groups can be arranged on a 0.4 × 0.4 m white grid with a 12% translucent white base. New objects normalize to a 0.224 m longest axis. Large presents a live 26.25× copy in the distance with the selected HDRI. **Merge generates a closed union surface, with a pure-white, double-sided material.** Return to Edit restores the original objects. Physical wall thickness is not implemented. Export saves both the unmerged composition and merged mesh as USDZ files inside one ZIP.
+visionOS tabletop composition prototype. Sixteen bundled USDZ assets in two groups can be arranged on a 0.4 × 0.4 m white grid with a 12% translucent white base. New objects normalize to a 0.224 m longest axis. Large presents a live 52.5× copy in the distance with the selected HDRI. **Merge generates a closed union surface, with a pure-white, double-sided material.** Return to Edit restores the original objects. Physical wall thickness is not implemented. Export saves both the unmerged composition and merged mesh as USDZ files inside one ZIP.
 
-## Latest change: fixed-center viewer-facing menus and a quick tour
+## Latest change: grounded, farther/taller Large and Night rotation
+
+Large is uniformly twice its previous size (52.5× the miniature; a default model has an 11.76 m longest axis). Inside keeps its established twice-Large rule, now 105× the miniature. The horizontal center distance is three times the previous placement distance for the same composition, compensating for doubled bounds when computing that reference. It is at least 10.8 m at entry; the existing 1 m protected-workspace clearance can move an unusually wide composition farther. Large still captures its heading/entry viewpoint once and remains world-fixed while the user walks. The workbench and menu centers keep their current sizes/positions.
+
+The complete Large composition now aligns its lowest mesh point to the floor beneath/nearest the entry viewpoint. The existing horizontal plane provider collects `.floor` anchors in all view modes, including after initial table placement is locked; it does not treat the detected table as a floor. Floor candidates use their transformed extent rectangles to rank proximity beneath the eye, rejecting planes above eye height and preferring the higher level if eligible footprints overlap. Until a floor is available, height falls back to the last known ground, initially scene Y=0. Ground refinements above 5 mm update vertical placement only; missing/removed planes retain the known ground rather than jumping to zero.
+
+For editable originals, immutable mesh vertices (including child and mesh-instance transforms) are captured once per presentation rebuild. Only the transformed object's minimum Y is recalculated on live edits; other minima remain cached. This prevents a rotated sphere/scanned model from floating above the floor because of a loose rotated bounding box. The locked merged surface has its rotations baked into its mesh, so its axis-aligned Y bound is already exact and its dense vertices are not separately cached. The group receives one common vertical translation, preserving relative heights between objects. Floor alignment is refreshed after edits and Merge/rebuild. Contact-shadow height/fading uses the same floor and cached per-object bottom values. No opaque floor replaces the HDRI ground image.
+
+Night now uses a fixed +90° world-Y yaw; Day and Galaxy use zero. Sky and IBL transforms are assigned together only when the current load successfully commits, so repeated selection does not accumulate rotation and older cancelled loads cannot apply an orientation. ImageBasedLightComponent.inheritsRotation is explicitly enabled so illumination follows the environment entity's rotation ([Apple API reference](https://developer.apple.com/documentation/realitykit/imagebasedlightcomponent)). The Large sky sphere grows from 60 to 180 m radius to cover the more distant composition.
+
+Validation: device Release compilation passed, with no simulator launch. The 36-case placement regression verifies three-times reference distance, editor clearance, fixed settled XZ and floor height for negative mesh minima. Floor selection covers rotated/nearby/overlapping/overhead candidates and unavailable-floor fallback. Host RealityKit checks cover 27 rotated/raised/negative-offset box-to-floor/shadow cases, live vertical edits, fixed XZ and unchanged tabletop sources, plus actual vertex contact for a rotated sphere. Night sky/IBL yaw and repeated Night/Day/Galaxy switching were checked for matching, nonaccumulating transforms. Real-world plane availability/precision and HDRI visual alignment still require headset observation.
+
+## Previous change: fixed-center viewer-facing menus and a quick tour
 
 Both menus now continuously face the tracked viewer while retaining their workbench-space centers. Only their orientation changes: the workbench, source models, Large/Inside geometry and lights are unaffected. The Objects group rotates around its complete visual center rather than its old Delete pivot, so turning does not swing the whole menu into a different location. Its existing header, cards, collider targets and Delete attachment are recentered locally to preserve their previous initial positions. Edit retains its existing center/scale. Text keeps a world-up orientation, with a stable fallback at vertical viewing poles and for invalid/coincident eye positions.
 
@@ -242,6 +254,15 @@ swiftc MergePrototype/StudioTutorial.swift Tests/StudioTutorialChecks.swift -o /
 /tmp/merge-tutorial-checks
 swiftc MergePrototype/StudioViewMode.swift MergePrototype/InteractionSession.swift Tests/MenuFacingChecks.swift -o /tmp/merge-menu-facing-checks
 /tmp/merge-menu-facing-checks
+```
+
+Check Large placement, measured-floor selection and host geometry/sky transforms:
+
+```sh
+swiftc MergePrototype/StudioViewMode.swift Tests/LargeViewPlacementChecks.swift -o /tmp/large-placement-checks
+/tmp/large-placement-checks
+swiftc MergePrototype/StudioViewMode.swift MergePrototype/InteractionSession.swift MergePrototype/StudioTutorial.swift MergePrototype/AppModel.swift Tests/LargeGroundingChecks.swift -o /tmp/large-grounding-checks
+/tmp/large-grounding-checks
 ```
 
 Check snapping against actual RealityKit visual bounds on macOS:
